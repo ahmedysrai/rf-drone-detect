@@ -9,6 +9,7 @@ from rfdrone.detect import (
     wideband_cells,
 )
 from rfdrone.links import WIFI_20MHZ, ofdm_bursts
+from rfdrone.noise import complex_noise
 from rfdrone.spectro import bin_freqs, spectrogram
 
 
@@ -19,7 +20,7 @@ def rng():
 
 def test_white_noise_bins_average_to_its_variance(rng):
     s2 = 0.3
-    iq = np.sqrt(s2 / 2) * (rng.standard_normal(256 * 400) + 1j * rng.standard_normal(256 * 400))
+    iq = complex_noise(256 * 400, s2, rng)
     P = spectrogram(iq, 256)
     # 102400 exponential samples: standard error of the mean is about 0.3 %
     assert P.mean() == pytest.approx(s2, rel=0.01)
@@ -42,7 +43,7 @@ def test_hop_sets_frame_count():
 
 def test_energy_statistic_rises_with_a_burst(rng):
     n = 256 * 200
-    noise = (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2)
+    noise = complex_noise(n, 1.0, rng)
     burst = np.zeros(n, dtype=complex)
     burst[256 * 50:256 * 60] = 1.0
     assert energy_statistic(noise + burst) > energy_statistic(noise) + 2.0
@@ -59,7 +60,7 @@ def test_box_mean_matches_a_direct_sum(rng):
 def test_tile_statistic_finds_a_narrow_burst_the_energy_detector_misses(rng):
     fs_hz, nfft = 20e6, 256
     n = nfft * 200
-    noise = (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2)
+    noise = complex_noise(n, 1.0, rng)
     # tone 5 dB below the noise power in the whole band, on for 10 of 200 frames
     k = np.arange(nfft * 10)
     burst = np.zeros(n, dtype=complex)
@@ -85,7 +86,7 @@ def test_ofdm_burst_occupies_its_subcarriers_and_a_tone_does_not(rng):
     # one burst in 10 ms, so most cells are still noise and the median floor holds
     wifi = np.concatenate([np.zeros(100_000, dtype=complex), burst, np.zeros(60_000)])
     n = len(wifi)
-    noise = 0.1 * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
+    noise = complex_noise(n, 0.02, rng)
     # 52 x 312.5 kHz = 16.25 MHz is 208 bins of 78.1 kHz. The symbols have no edge
     # windowing, so their sinc skirts add a few dozen more bins within 20 dB.
     assert occupied_bins(wifi + noise, 39, 2) >= 200
@@ -95,7 +96,7 @@ def test_ofdm_burst_occupies_its_subcarriers_and_a_tone_does_not(rng):
 
 def test_noise_alone_occupies_only_the_peak_tile(rng):
     n = 256 * 781
-    counts = [occupied_bins((rng.standard_normal(n) + 1j * rng.standard_normal(n)), 39, 2)
+    counts = [occupied_bins(complex_noise(n, 2.0, rng), 39, 2)
               for _ in range(20)]
     # the max tile is the noisiest pair of bins, so they usually pass; little else should
     assert max(counts) <= 6
@@ -105,7 +106,7 @@ def test_only_the_frames_of_the_peak_tile_are_counted(rng):
     fs_hz, nfft = 20e6, 256
     n = nfft * 781
     k = np.arange(nfft * 39)
-    x = 0.1 * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
+    x = complex_noise(n, 0.02, rng)
     x[:len(k)] += np.exp(2j * np.pi * 1.3e6 * k / fs_hz)
     # a weaker Wi-Fi burst well after the tone, in frames the peak tile does not cover
     burst, _ = ofdm_bursts(fs_hz, 2e-3, 0.0, burst_s=2e-3, gap_s=1e-9, rng=rng, **WIFI_20MHZ)
@@ -116,7 +117,7 @@ def test_only_the_frames_of_the_peak_tile_are_counted(rng):
 def _wifi_in_noise(rng, start, n, power, fc_hz=0.0):
     fs_hz = 20e6
     burst, _ = ofdm_bursts(fs_hz, 2e-3, fc_hz, burst_s=2e-3, gap_s=1e-9, rng=rng, **WIFI_20MHZ)
-    x = (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2)
+    x = complex_noise(n, 1.0, rng)
     x[start:start + len(burst)] += np.sqrt(power) * burst
     return x
 
@@ -134,7 +135,7 @@ def test_wideband_cells_flags_a_wifi_burst_and_little_else(rng):
 def test_a_narrow_burst_is_not_masked(rng):
     fs_hz, nfft = 20e6, 256
     n = nfft * 781
-    x = (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2)
+    x = complex_noise(n, 1.0, rng)
     k = np.arange(nfft * 39)
     x[nfft * 300:nfft * 339] += np.exp(2j * np.pi * 1.3e6 * k / fs_hz)
     assert not wideband_cells(spectrogram(x, nfft)).any()
@@ -145,7 +146,7 @@ def test_a_strong_narrow_burst_keeps_its_peak_bins(rng):
     # is flagged, but the bins of the tone stand far above that level and stay
     fs_hz, nfft = 20e6, 256
     n = nfft * 781
-    x = (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2)
+    x = complex_noise(n, 1.0, rng)
     k = np.arange(nfft * 39)
     x[nfft * 300:nfft * 339] += 100 * np.exp(2j * np.pi * 1.3e6 * k / fs_hz)
     P = spectrogram(x, nfft)

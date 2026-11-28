@@ -23,6 +23,7 @@ import numpy as np
 
 from rfdrone.detect import energy_statistic, occupied_bins, tile_statistic
 from rfdrone.links import WIFI_20MHZ, fhss_control, ofdm_bursts
+from rfdrone.noise import complex_noise
 
 FS_HZ = 20e6
 DURATION_S = 10e-3
@@ -37,10 +38,6 @@ WIFI = {**WIFI_20MHZ, "fc_hz": 0.0, "burst_s": 2e-3, "gap_s": 5e-3}
 # sits between the 2 to 9 a control packet gave and the 18 or more of a Wi-Fi burst at
 # -5 dB, in a trial run on seed 1 (NOTES.md, 2026-11-22). The tables below use seed 0.
 MAX_BINS = 12
-
-
-def noise(n, power, rng):
-    return np.sqrt(power / 2) * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
 
 
 def main():
@@ -67,7 +64,7 @@ def main():
     n = round(DURATION_S * FS_HZ)
     h0 = {k: [] for k in detectors}
     for _ in range(args.noise_trials):
-        x = noise(n, 1.0, rng)
+        x = complex_noise(n, 1.0, rng)
         for k, f in detectors.items():
             h0[k].append(f(x))
     thr_db = {k: np.quantile(v, 0.99) for k, v in h0.items()}
@@ -95,12 +92,12 @@ def main():
 
     def link_only(snr_db):
         iq, _ = fhss_control(FS_HZ, DURATION_S, rng=rng, **LINK)
-        return iq + noise(n, 10 ** (-snr_db / 10), rng)
+        return iq + complex_noise(n, 10 ** (-snr_db / 10), rng)
 
     # SNR is burst power over noise power in the whole capture
     def wifi_only(snr_db):
         iq, _ = ofdm_bursts(FS_HZ, DURATION_S, rng=rng, **wifi_params)
-        return iq + noise(n, 10 ** (-snr_db / 10), rng)
+        return iq + complex_noise(n, 10 ** (-snr_db / 10), rng)
 
     # Wi-Fi bursts at a fixed level over the noise under the link; SNR is the link's, as in
     # the first table
@@ -109,7 +106,8 @@ def main():
             iq, _ = fhss_control(FS_HZ, DURATION_S, rng=rng, **LINK)
             wifi, _ = ofdm_bursts(FS_HZ, DURATION_S, rng=rng, **wifi_params)
             p_noise = 10 ** (-snr_db / 10)
-            return iq + np.sqrt(p_noise * 10 ** (wifi_db / 10)) * wifi + noise(n, p_noise, rng)
+            wifi *= np.sqrt(p_noise * 10 ** (wifi_db / 10))
+            return iq + wifi + complex_noise(n, p_noise, rng)
         return make
 
     table("FHSS link", [-30, -25, -22, -20, -18, -15, -10, -8, -6, -4, 0, 10, 20, 30, 40],

@@ -1,14 +1,14 @@
 import numpy as np
 import pytest
 
-from rfdrone.noise import add_awgn
+from rfdrone.noise import complex_noise
 
 
-@pytest.mark.parametrize("snr_db", [-5, 0, 10])
-def test_measured_snr(snr_db):
-    t = np.arange(200_000)
-    iq = np.exp(2j * np.pi * 0.01 * t)
-    noisy = add_awgn(iq, snr_db, rng=1)
-    noise = noisy - iq
-    measured = 10 * np.log10(np.mean(np.abs(iq) ** 2) / np.mean(np.abs(noise) ** 2))
-    assert measured == pytest.approx(snr_db, abs=0.1)
+@pytest.mark.parametrize("power", [0.02, 1.0, 10.0])
+def test_power_splits_evenly_between_real_and_imaginary(power):
+    x = complex_noise(200_000, power, np.random.default_rng(1))
+    # 200000 samples: standard error of each power estimate is well under 1 %
+    assert np.mean(np.abs(x) ** 2) == pytest.approx(power, rel=0.02)
+    assert np.var(x.real) == pytest.approx(power / 2, rel=0.02)
+    assert np.var(x.imag) == pytest.approx(power / 2, rel=0.02)
+    assert abs(np.mean(x.real * x.imag)) < 0.01 * power

@@ -1,14 +1,13 @@
+"""Receiver noise for simulated captures."""
 import numpy as np
 
 
-def add_awgn(iq, snr_db, rng=None):
-    """Add complex white Gaussian noise to `iq` at the given SNR.
+def complex_noise(n, power, rng):
+    """n samples of circular complex white Gaussian noise with mean power `power`.
 
-    SNR is measured against the mean power of `iq` itself.
+    Half the power goes to each of the real and imaginary parts. The power is absolute
+    rather than set from an SNR against the signal, because the links here are bursty: a
+    control link is on for a quarter of a capture, so its mean power over the capture says
+    little about the SNR of a packet. Callers scale from the power they want per packet.
     """
-    rng = np.random.default_rng(rng)
-    iq = np.asarray(iq, dtype=complex)
-    p_sig = np.mean(np.abs(iq) ** 2)
-    p_noise = p_sig / 10 ** (snr_db / 10)
-    noise = rng.normal(size=iq.shape) + 1j * rng.normal(size=iq.shape)
-    return iq + noise * np.sqrt(p_noise / 2)
+    return np.sqrt(power / 2) * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
