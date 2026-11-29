@@ -1,31 +1,86 @@
 # rf-drone-detect
 
-Detect drone control and video links in 2.4 and 5.8 GHz SDR captures, classify
-the link type, and estimate its bearing with a small antenna array.
+Finds the control link of a small drone in a 20 MHz wide SDR capture, with
+a Wi-Fi channel on the air in the same band. Classifying the link type and
+estimating its bearing with a small antenna array come next and are not
+written yet.
 
-The project is simulation based and covers detection and direction finding
-only. So far there is a frequency hopping control link generator, a Wi-Fi
-style OFDM burst generator used as an interferer, a spectrogram, a wideband
-energy detector kept as the baseline, and a tile detector that looks for
-energy in a packet-sized patch of the spectrogram. On the simulated control
-link the tile detector reaches full detection at -20 dB SNR (over 20 MHz)
-against -6 dB for the baseline, both at 1 % false alarms per capture.
-A Wi-Fi burst at -5 dB with no drone present sets off both detectors.
-Adding a limit on the occupied bandwidth of the detected region cuts those
-false alarms to 0.5 % or less, but on its own it rejects most real detections
-whenever Wi-Fi is on the air at the same time as the link. Leaving out the
-parts of the spectrogram a Wi-Fi burst raises before running the tile detector
-and the bandwidth limit, with the noise floor for that limit taken from the
-detected region's own frames, fixes that. The mask works per sub-band, so it
-also covers a Wi-Fi channel up to 15 MHz off centre that only partly falls in
-the capture. With Wi-Fi from -10 to 0 dB, centred or off centre, the link is
-found in 94.5 % or more of captures at -20 dB and in at least 99 % from -15 dB
-up. Wi-Fi alone sets the detector off in 4 % of captures or less, except a
--5 dB channel 15 MHz off centre, which does in 14 %.
-`NOTES.md` has the measured rates.
+Every capture comes from the simulator in `src/rfdrone`: a frequency
+hopping control link (binary CPFSK packets on a 1 MHz grid, 2 ms dwell,
+0.5 ms packet), Wi-Fi style OFDM bursts with 802.11a numbers, and complex
+Gaussian receiver noise. The link parameters are my assumptions for a
+2.4 GHz FSK control radio, not a particular protocol. The code only
+listens; there is nothing in it that transmits.
+
+## How it decides
+
+The detector looks for the brightest 39 frame x 2 bin patch of a 256-point
+spectrogram (about 0.5 ms by 156 kHz, the size of one packet). Before that
+it masks the cells a wideband burst raised, sub-band by sub-band, so a
+Wi-Fi channel that covers only part of the capture is masked too. A
+detection then has to occupy 12 bins (940 kHz) or fewer, which a Wi-Fi
+burst does not. A wideband energy detector is kept as the baseline.
+`NOTES.md` has every step of that, with the numbers that led to it.
+
+## Results
+
+Detection rate at 1 % false alarms per capture. Thresholds come from 2000
+noise-only captures, each rate from 200 captures of 10 ms, seed 0. SNR is
+packet power over noise power in the whole 20 MHz; the Wi-Fi level is the
+burst power over the noise.
+
+| case | energy detector | tile with mask |
+|---|---|---|
+| link alone, -20 dB | 0.010 | 1.000 |
+| link alone, -8 dB | 0.450 | 1.000 |
+| link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.955 |
+| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.990 |
+| Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 |
+| Wi-Fi alone at -5 dB, 15 MHz off centre (false alarms) | 0.035 | 0.140 |
+
+The energy detector's high rates with Wi-Fi present are Wi-Fi, not the
+link: it fires just as often with no link at all.
+
+The last row is the weak spot. A -5 dB channel mostly outside the capture
+leaves about 45 bins inside it, which raise one 32-bin sub-band by a
+factor of 1.25, while the mask needs 1.45 to stay clear of noise. With the
+link present, the lowest rate measured with Wi-Fi from -10 to 0 dB at 0,
+5, 10 or 15 MHz off centre is 0.945 (centred -3 dB Wi-Fi, link at
+-20 dB). From -15 dB link SNR up it is 0.98 or more.
+
+How far to trust these numbers:
+
+* The 39 x 2 tile was picked by a sweep on this same link, so the detector
+  knows the packet shape in advance. A real link with other timing would
+  do worse until there is a bank of tile sizes.
+* The packet has no Gaussian pulse shaping, so its skirts are wider than a
+  real GFSK radio's.
+* Wi-Fi traffic is light: 2 ms bursts with a 5 ms mean gap, one channel.
+  Busier channels and more than one network are untested.
+* The masked threshold equals the plain tile's (4.27 dB) because the mask
+  flagged no cell in 500 noise-only test captures.
+
+## Run it
 
 ```sh
 pip install -e .[dev]
-pytest
-python experiments/detection_curves.py
+pytest                                    # 38 tests, a few seconds
+python experiments/detection_curves.py    # all centred tables, about 15 min
+python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 ```
+
+The second experiment line gives the off-centre rows and takes about as
+long.
+
+## Layout
+
+```
+src/rfdrone/links.py     hopping control link and OFDM burst generators
+src/rfdrone/noise.py     receiver noise
+src/rfdrone/spectro.py   spectrogram
+src/rfdrone/detect.py    energy and tile detectors, Wi-Fi mask, width gate
+experiments/             detection_curves.py prints every table above
+NOTES.md                 dated log of what was tried, including what failed
+```
+
+MIT licence.
