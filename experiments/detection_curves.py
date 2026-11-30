@@ -16,6 +16,10 @@ with its own noise-only threshold, and with the width gate's floor taken from th
 tile's own spectrum (occupied_bins local_floor).
 
     python experiments/detection_curves.py
+    python experiments/detection_curves.py --plot figures/detection_vs_snr.png
+
+--plot draws the energy and masked columns of the link-only table and of the mixed
+table at the strongest --wifi-db level against link SNR (needs matplotlib).
 """
 import argparse
 
@@ -52,6 +56,7 @@ def main():
     ap.add_argument("--wifi-fc-mhz", type=float, default=0.0,
                     help="Wi-Fi channel centre from the capture centre; past 1.875 MHz part "
                          "of the channel falls outside the capture")
+    ap.add_argument("--plot", metavar="PNG", help="save detection rate against link SNR here")
     args = ap.parse_args()
     wifi_params = {**WIFI, "fc_hz": args.wifi_fc_mhz * 1e6}
 
@@ -83,12 +88,15 @@ def main():
     def table(title, snrs, make):
         print(title)
         print("snr_db  " + "  ".join(f"{k:>6}" for k in columns))
+        rates = {}
         for snr_db in snrs:
             hits = dict.fromkeys(columns, 0)
             for _ in range(args.trials):
                 for k, v in decide(make(snr_db)).items():
                     hits[k] += v
-            print(f"{snr_db:6d}  " + "  ".join(f"{hits[k] / args.trials:6.3f}" for k in columns))
+            rates[snr_db] = {k: hits[k] / args.trials for k in columns}
+            print(f"{snr_db:6d}  " + "  ".join(f"{rates[snr_db][k]:6.3f}" for k in columns))
+        return rates
 
     def link_only(snr_db):
         iq, _ = fhss_control(FS_HZ, DURATION_S, rng=rng, **LINK)
@@ -110,12 +118,41 @@ def main():
             return iq + wifi + complex_noise(n, p_noise, rng)
         return make
 
-    table("FHSS link", [-30, -25, -22, -20, -18, -15, -10, -8, -6, -4, 0, 10, 20, 30, 40],
-          link_only)
+    alone = table("FHSS link",
+                  [-30, -25, -22, -20, -18, -15, -10, -8, -6, -4, 0, 10, 20, 30, 40], link_only)
     table("Wi-Fi only, no link", [-20, -15, -10, -5, 0, 10], wifi_only)
+    mixed = {}
     for wifi_db in args.wifi_db:
-        table(f"FHSS link with {wifi_db} dB Wi-Fi", [-20, -15, -10, -5, 0, 10],
-              link_and_wifi(wifi_db))
+        mixed[wifi_db] = table(f"FHSS link with {wifi_db} dB Wi-Fi", [-20, -15, -10, -5, 0, 10],
+                               link_and_wifi(wifi_db))
+    if args.plot:
+        wifi_db = max(args.wifi_db)
+        where = "centred" if args.wifi_fc_mhz == 0 else f"{args.wifi_fc_mhz:g} MHz off centre"
+        plot_rates(args.plot, alone, mixed[wifi_db], f"{wifi_db} dB Wi-Fi {where}", args.trials)
+
+
+def plot_rates(path, alone, mixed, mixed_label, trials):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    for rates, style, label in [(alone, "-", "link alone"), (mixed, "--", mixed_label)]:
+        snrs = sorted(rates)
+        for k, color in [("energy", "tab:gray"), ("masked", "tab:blue")]:
+            name = "energy detector" if k == "energy" else "tile with mask"
+            ax.plot(snrs, [rates[s][k] for s in snrs], style, color=color, marker="o",
+                    markersize=3, label=f"{name}, {label}")
+    ax.set_xlabel("link SNR over the 20 MHz capture (dB)")
+    ax.set_ylabel("detection rate")
+    ax.set_title(f"1 % false alarms per capture, {trials} captures per point")
+    ax.set_xlim(-31, 11)
+    ax.set_ylim(-0.02, 1.02)
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8, loc="lower right")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    print(f"saved {path}")
 
 
 if __name__ == "__main__":
