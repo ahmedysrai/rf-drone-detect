@@ -38,6 +38,11 @@ burst power over the noise.
 | Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 |
 | Wi-Fi alone at -5 dB, 15 MHz off centre (false alarms) | 0.035 | 0.140 |
 
+![Detection rate against link SNR](figures/detection_vs_snr.png)
+
+The figure shows the link-alone table and the centred 0 dB Wi-Fi table
+from -30 to 10 dB link SNR, from the same run as the table above.
+
 The energy detector's high rates with Wi-Fi present are Wi-Fi, not the
 link: it fires just as often with no link at all.
 
@@ -69,6 +74,13 @@ python experiments/detection_curves.py    # all centred tables, about 15 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 ```
 
+To redraw the figure, install the plot extra and add `--plot`:
+
+```sh
+pip install -e .[dev,plot]
+python experiments/detection_curves.py --plot figures/detection_vs_snr.png
+```
+
 The second experiment line gives the off-centre rows and takes about as
 long.
 
@@ -80,6 +92,7 @@ src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram
 src/rfdrone/detect.py    energy and tile detectors, Wi-Fi mask, width gate
 experiments/             detection_curves.py prints every table above
+figures/                 detection_vs_snr.png, drawn by detection_curves.py --plot
 NOTES.md                 dated log of what was tried, including what failed
 ```
 
