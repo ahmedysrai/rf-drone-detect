@@ -18,6 +18,8 @@ The detector looks for the brightest 39 frame x 2 bin patch of a 256-point
 spectrogram (about 0.5 ms by 156 kHz, the size of one packet). Before that
 it masks the cells a wideband burst raised, sub-band by sub-band, so a
 Wi-Fi channel that covers only part of the capture is masked too. A
+sub-band stays masked while it stays raised, so a weak burst that only
+crosses the limit now and then is masked whole. A
 detection then has to occupy 12 bins (940 kHz) or fewer, which a Wi-Fi
 burst does not. A wideband energy detector is kept as the baseline.
 `NOTES.md` has every step of that, with the numbers that led to it.
@@ -34,9 +36,9 @@ burst power over the noise.
 | link alone, -20 dB | 0.010 | 1.000 |
 | link alone, -8 dB | 0.450 | 1.000 |
 | link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.955 |
-| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.990 |
+| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.995 |
 | Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 |
-| Wi-Fi alone at -5 dB, 15 MHz off centre (false alarms) | 0.035 | 0.140 |
+| Wi-Fi alone at -5 dB, 15 MHz off centre (false alarms) | 0.035 | 0.020 |
 
 ![Detection rate against link SNR](figures/detection_vs_snr.png)
 
@@ -46,12 +48,11 @@ from -30 to 10 dB link SNR, from the same run as the table above.
 The energy detector's high rates with Wi-Fi present are Wi-Fi, not the
 link: it fires just as often with no link at all.
 
-The last row is the weak spot. A -5 dB channel mostly outside the capture
-leaves about 45 bins inside it, which raise one 32-bin sub-band by a
-factor of 1.25, while the mask needs 1.45 to stay clear of noise. With the
+With Wi-Fi alone at any level from -20 to 10 dB, centred or up to 15 MHz
+off centre, the masked tile's false alarm rate is 0.030 or less. With the
 link present, the lowest rate measured with Wi-Fi from -10 to 0 dB at 0,
-5, 10 or 15 MHz off centre is 0.945 (centred -3 dB Wi-Fi, link at
--20 dB). From -15 dB link SNR up it is 0.98 or more.
+5, 10 or 15 MHz off centre is 0.935 (centred -8 and -3 dB Wi-Fi, link at
+-20 dB). From -15 dB link SNR up it is 0.99 or more.
 
 How far to trust these numbers:
 
@@ -61,7 +62,9 @@ How far to trust these numbers:
 * The packet has no Gaussian pulse shaping, so its skirts are wider than a
   real GFSK radio's.
 * Wi-Fi traffic is light: 2 ms bursts with a 5 ms mean gap, one channel.
-  Busier channels and more than one network are untested.
+  Busier channels, more than one network and short frames are untested. A
+  weak burst under 0.8 ms has to raise its sub-band further before the
+  mask takes it out.
 * The masked threshold equals the plain tile's (4.27 dB) because the mask
   flagged no cell in 500 noise-only test captures.
 
@@ -69,7 +72,7 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 38 tests, a few seconds
+pytest                                    # 40 tests, a few seconds
 python experiments/detection_curves.py    # all centred tables, about 15 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 ```

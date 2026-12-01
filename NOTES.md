@@ -442,3 +442,55 @@ Still open: a -5 dB channel 15 MHz off centre (0.140). Its 45 bins fill
 one 32-bin sub-band at a rise of about 1.25, under the 1.45 that noise
 needs. Per-run time for the full centred script went from about 11 to
 about 15 minutes.
+
+## 2026-12-01
+
+The open case from 11-27, Wi-Fi alone at -5 dB 15 MHz off centre (0.140
+false alarms, masked column). The explanation written then was wrong. In
+44 false alarms out of 300 captures (seed 5) the top 32-bin sub-band did
+cross the 1.45 rise, 1.45 to 1.69 at its peak, but the mask covered only
+12 % to 97 % of the burst's cells, and the peak tile sat in the part it
+left. Inside a burst the rise of that sub-band has a median of 1.42 (10 %
+of frames under 1.31), so it goes over 1.45 in patches.
+
+Noise alone, 100 captures: the 99th percentile of the rise is 1.21, 1.15,
+1.11 and 1.08 for 32, 64, 128 and 256-bin sub-bands. Half of each rise
+(1.225, 1.14, 1.1, 1.065) sits about there. So the flag now holds through
+a run of frames above half the rise when the run crosses the full rise
+somewhere. That took the 300 captures from 44 false alarms to 17.
+
+Of those 17, 4 were ordinary noise false alarms away from the channel and
+the rest were bursts that never crossed 1.45 or that dipped to about 1.17
+mid-burst. A run above half the rise that is long enough is also flagged
+now: in noise those runs were 39 frames at the longest (1000 captures,
+seeds 1 and 2) against 88 frames or more in 99 % of -5 dB bursts at
+15 MHz. Cut at 64 frames. 10 of 300 left.
+
+Full run, masked column, Wi-Fi alone (seed 0, 200 per cell):
+
+    snr_db   centred  5 MHz  10 MHz  15 MHz
+       -20    0.025   0.015   0.010   0.025
+       -15    0.010   0.015   0.020   0.030
+       -10    0.015   0.010   0.025   0.020
+        -5    0.000   0.005   0.020   0.020
+         0    0.020   0.015   0.000   0.025
+        10    0.010   0.000   0.005   0.010
+
+The 15 MHz -5 dB cell went from 0.140 to 0.020; nothing in the table is
+over 0.030 now. The noise-only threshold did not move (4.27 dB) and the
+link-alone table is the same as 11-27, 1.000 from -20 dB.
+
+The cost is at -20 dB link SNR with Wi-Fi on. Lowest masked value over
+link SNR, always at -20 dB:
+
+    Wi-Fi    centred  5 MHz  10 MHz  15 MHz
+    -10 dB    0.945   0.990   1.000   1.000
+     -6 dB    0.975   0.960   0.965   0.975
+      0 dB    0.955   0.965   0.965   0.995
+
+Centred -8 and -3 dB Wi-Fi both give 0.935. The random draws are the same
+as on 11-27 (the mask uses no random numbers), so the drop at centred
+-10 dB from 0.980 to 0.945 is 7 more captures out of 200 where the longer
+flags covered the packet. From -15 dB link SNR up every masked value is
+0.99 or more. Bursts shorter than 64 frames (0.8 ms) still need the full
+rise; the Wi-Fi model only makes 2 ms bursts, so that is untested.
