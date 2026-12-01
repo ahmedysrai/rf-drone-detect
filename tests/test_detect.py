@@ -3,6 +3,7 @@ import pytest
 
 from rfdrone.detect import (
     _box_mean,
+    _hold,
     energy_statistic,
     occupied_bins,
     tile_statistic,
@@ -151,7 +152,8 @@ def test_masking_drops_the_tile_statistic_of_wifi_alone(rng):
 
 
 def test_wideband_cells_flags_wifi_on_most_of_the_capture(rng):
-    # three 2 ms bursts cover about 60 % of the frames, so the median frame is a Wi-Fi frame
+    # three 2 ms bursts cover about 60 % of the frames, so the median frame is a Wi-Fi frame.
+    # Flags reach past a burst by the averaging, the growth and a few frames of hold
     nfft = 256
     x = _wifi_in_noise(rng, nfft * 100, nfft * 781, 1.0)
     for start in (260, 420):
@@ -160,21 +162,21 @@ def test_wideband_cells_flags_wifi_on_most_of_the_capture(rng):
         x[nfft * start:nfft * start + len(burst)] += burst
     busy = wideband_cells(spectrogram(x, nfft))[:, 32:224]
     assert busy[100:256].all() and busy[260:416].all() and busy[420:576].all()
-    assert np.count_nonzero(busy[:70]) + np.count_nonzero(busy[606:]) == 0
+    assert np.count_nonzero(busy[:70]) + np.count_nonzero(busy[612:]) == 0
 
 
-def test_local_floor_drops_the_bins_of_wifi_too_weak_to_mask(rng):
-    # a -13 dB burst is under the mask's rise (from about -10 dB the widest sub-bands flag
-    # most of a burst), so its cells stay in. A weak tone in the same frames holds the peak
-    # tile, and against the capture's floor the lifted Wi-Fi bins near the threshold count
+def test_local_floor_drops_the_bins_of_weak_wifi(rng):
+    # a -13 dB burst left unmasked, as the mask leaves part of a burst this weak. A weak
+    # tone in the same frames holds the peak tile, and against the capture's floor the
+    # lifted Wi-Fi bins near the threshold count
     fs_hz, nfft = 20e6, 256
     k = np.arange(nfft * 39)
     plain, local = [], []
     for _ in range(10):
         x = _wifi_in_noise(rng, nfft * 300, nfft * 781, 0.05)
         x[nfft * 320:nfft * 359] += np.sqrt(0.1) * np.exp(2j * np.pi * 1.3e6 * k / fs_hz)
-        plain.append(occupied_bins(x, 39, 2, mask_wideband=True))
-        local.append(occupied_bins(x, 39, 2, mask_wideband=True, local_floor=True))
+        plain.append(occupied_bins(x, 39, 2))
+        local.append(occupied_bins(x, 39, 2, local_floor=True))
     assert np.mean(local) <= 6
     assert np.mean(local) < 0.8 * np.mean(plain)
 
@@ -188,6 +190,33 @@ def test_wideband_cells_flags_wifi_on_part_of_the_band(rng):
     busy = wideband_cells(spectrogram(x, nfft))
     assert busy[300:456, 211:].all()
     assert not busy[:, 64:128].any()
+
+
+def test_hold_keeps_runs_that_cross_the_rise_or_last_long():
+    low = np.zeros((20, 3), dtype=bool)
+    high = np.zeros_like(low)
+    low[2:6, 0] = True
+    high[4, 0] = True  # short run with a crossing: kept
+    low[9:12, 0] = True  # short run, no crossing: dropped
+    low[0:8, 1] = True  # long run, no crossing: kept
+    low[3:7, 2] = low[12:16, 2] = True
+    high[13, 2] = True  # only the second run of column 2 crosses
+    out = _hold(high, low, min_run=8)
+    want = np.zeros_like(low)
+    want[2:6, 0] = want[0:8, 1] = want[12:16, 2] = True
+    assert (out == want).all()
+
+
+def test_wideband_cells_holds_a_weak_channel_off_centre(rng):
+    # -5 dB over the noise, 15 MHz off centre: the top 32-bin sub-band rises by about 1.4
+    # inside the burst, around the 1.45 it needs, so without the hold only patches of the
+    # burst were flagged (NOTES.md, 2026-12-01)
+    nfft = 256
+    covered = []
+    for _ in range(20):
+        x = _wifi_in_noise(rng, nfft * 300, nfft * 781, 10 ** -0.5, fc_hz=15e6)
+        covered.append(wideband_cells(spectrogram(x, nfft))[316:440, 224:].mean())
+    assert min(covered) > 0.95
 
 
 def test_a_masked_wifi_channel_off_centre_does_not_widen_a_tone(rng):

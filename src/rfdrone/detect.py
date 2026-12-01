@@ -63,13 +63,30 @@ def _grow(x, n_frames, n_cols):
     return grown
 
 
+def _hold(high, low, min_run):
+    """Runs of low, column by column, that hold a cell of high or last min_run frames.
+
+    A run is a stretch of consecutive frames where low is set in that column. high is
+    taken to be a subset of low.
+    """
+    starts = low & ~np.pad(low, ((1, 0), (0, 0)))[:-1]
+    run = np.cumsum(starts, axis=0) * low
+    out = np.zeros_like(low)
+    for c in range(low.shape[1]):
+        length = np.bincount(run[:, c])
+        keep = np.union1d(run[high[:, c], c], np.flatnonzero(length >= min_run))
+        out[:, c] = np.isin(run[:, c], keep[keep > 0])
+    return out
+
+
 # Sub-band widths in bins and the rise each needs. Each rise sits just above the largest
 # ratio seen in 500 noise-only captures of 781 frames on seed 1 (1.42, 1.26, 1.18, 1.12);
 # none of 500 more on seed 2 reached them (NOTES.md, 2026-11-27).
 SUB_BANDS = ((32, 1.45), (64, 1.28), (128, 1.2), (256, 1.13))
 
 
-def wideband_cells(P, sub_bands=SUB_BANDS, n_avg=32, ref_quantile=0.1, keep_db=15.0):
+def wideband_cells(P, sub_bands=SUB_BANDS, n_avg=32, ref_quantile=0.1, keep_db=15.0,
+                   hold=0.5, min_run=64):
     """Boolean mask, shape of P, of the cells that a wideband emitter has raised.
 
     For each (width, rise) in sub_bands the band is cut into sub-bands of that many bins,
@@ -80,6 +97,13 @@ def wideband_cells(P, sub_bands=SUB_BANDS, n_avg=32, ref_quantile=0.1, keep_db=1
     burst that fills them still shows. A cell is flagged if any width flags it. The
     reference is a low quantile because Wi-Fi can be on for more than half of a capture,
     so only ref_quantile of the frames need to be quiet.
+
+    A weak burst can sit just under the rise and cross it in a few frames only, or not at
+    all (NOTES.md, 2026-12-01). So a sub-band is also flagged through every run of frames
+    where its rise stays above 1 + hold * (rise - 1) and that either crosses the full rise
+    somewhere or lasts min_run frames. Noise crosses the lower level in about 1 % of frames,
+    but its runs there were 39 frames at the longest in 1000 captures (seeds 1 and 2), and
+    a 2 ms burst is 156 frames. A burst shorter than min_run still needs the full rise.
 
     A sub-band that a channel edge covers in part rises less and the averaging blurs the
     start and end of a burst, so the flags are grown by n_avg // 2 frames and one sub-band
@@ -95,7 +119,7 @@ def wideband_cells(P, sub_bands=SUB_BANDS, n_avg=32, ref_quantile=0.1, keep_db=1
     near = np.zeros(P.shape)
     for n_sub, rise in sub_bands:
         level, r = _sub_band_rise(P, n_sub, n_avg, ref_quantile)
-        flagged = r > rise
+        flagged = _hold(r > rise, r > 1 + hold * (rise - 1), min_run)
         busy |= np.repeat(_grow(flagged, n_avg // 2, 1), n_sub, axis=1)
         near = np.maximum(near, np.repeat(_grow(level * flagged, n_avg // 2, 1), n_sub, axis=1))
     return busy & (P < near * 10 ** (keep_db / 10))
