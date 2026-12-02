@@ -4,6 +4,7 @@ import pytest
 from rfdrone.detect import (
     _box_mean,
     _hold,
+    burst_frames,
     energy_statistic,
     occupied_bins,
     tile_statistic,
@@ -254,3 +255,45 @@ def test_masking_covers_leakage_round_the_band_edge(rng):
     stats = [tile_statistic(_wifi_in_noise(rng, 256 * 300, 256 * 781, 10.0, fc_hz=15e6),
                             39, 2, mask_wideband=True) for _ in range(6)]
     assert max(stats) < 4.27
+
+
+def _tone_bursts(n_frames_total, bursts, f_hz=1.3e6, fs_hz=20e6, nfft=256):
+    """Unit tone switched on for each (first_frame, n_frames) in bursts."""
+    iq = np.zeros(nfft * n_frames_total, dtype=complex)
+    for f0, length in bursts:
+        k = np.arange(nfft * f0, nfft * (f0 + length))
+        iq[k] = np.exp(2j * np.pi * f_hz * k / fs_hz)
+    return iq
+
+
+@pytest.mark.parametrize("length", [39, 120])
+def test_burst_frames_measures_a_tone_burst(rng, length):
+    # tone about 30 dB over the noise in its own bins, so the length is close to exact
+    iq = _tone_bursts(781, [(300, length)]) + complex_noise(256 * 781, 0.1, rng)
+    assert burst_frames(iq, 39, 2) == pytest.approx(length, abs=2)
+
+
+def test_burst_frames_of_a_continuous_tone_is_the_window(rng):
+    iq = _tone_bursts(781, [(0, 781)]) + complex_noise(256 * 781, 0.1, rng)
+    assert burst_frames(iq, 39, 2, window=256) == pytest.approx(256, rel=0.03)
+    assert burst_frames(iq, 39, 2, window=128) == pytest.approx(128, rel=0.03)
+
+
+def test_burst_frames_reads_a_long_burst_short_at_low_snr(rng):
+    # about 13 dB over the noise in its bins: the peak tile is the luckiest of hundreds
+    # along the tone, so the level it gives is high and the length comes out low
+    iq = _tone_bursts(781, [(0, 781)]) + complex_noise(256 * 781, 10.0, rng)
+    assert 0.75 * 256 < burst_frames(iq, 39, 2) < 0.97 * 256
+
+
+def test_burst_frames_counts_only_the_part_inside_the_capture(rng):
+    # the burst starts before the capture does: only its last 50 frames were recorded
+    iq = _tone_bursts(781, [(0, 50)]) + complex_noise(256 * 781, 10.0, rng)
+    assert burst_frames(iq, 39, 2) == pytest.approx(50, abs=4)
+
+
+def test_burst_frames_leaves_out_a_packet_outside_the_window(rng):
+    # the next packet in the same bins starts 200 frames later, past the 128 frames the
+    # window reaches after the tile centre
+    iq = _tone_bursts(781, [(300, 39), (500, 39)]) + complex_noise(256 * 781, 10.0, rng)
+    assert burst_frames(iq, 39, 2) == pytest.approx(39, abs=4)

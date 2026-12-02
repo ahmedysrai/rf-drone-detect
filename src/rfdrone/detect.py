@@ -157,6 +157,14 @@ def tile_statistic(iq, n_frames, n_bins, nfft=256, mask_wideband=False):
     return 10 * np.log10(t.max() / med)
 
 
+def _peak_tile(P, n_frames, n_bins):
+    """First frame and first bin of the n_frames x n_bins tile with the highest mean."""
+    if n_frames > P.shape[0] or n_bins > P.shape[1]:
+        raise ValueError(f"tile {n_frames}x{n_bins} larger than spectrogram {P.shape}")
+    t = _box_mean(P, n_frames, n_bins)
+    return np.unravel_index(t.argmax(), t.shape)
+
+
 def occupied_bins(iq, n_frames, n_bins, nfft=256, k_sigma=3.0, drop_db=20.0,
                   mask_wideband=False, local_floor=False):
     """Number of spectrogram bins occupied during the strongest n_frames x n_bins tile.
@@ -183,11 +191,39 @@ def occupied_bins(iq, n_frames, n_bins, nfft=256, k_sigma=3.0, drop_db=20.0,
     frames sets the floor itself.
     """
     P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
-    if n_frames > P.shape[0] or n_bins > nfft:
-        raise ValueError(f"tile {n_frames}x{n_bins} larger than spectrogram {P.shape}")
-    t = _box_mean(P, n_frames, n_bins)
-    f0, _ = np.unravel_index(t.argmax(), t.shape)
+    f0, _ = _peak_tile(P, n_frames, n_bins)
     s = P[f0:f0 + n_frames].mean(axis=0)
     floor = np.median(s) if local_floor else med / np.log(2)
     thr = max(floor * (1 + k_sigma / np.sqrt(n_frames)), s.max() * 10 ** (-drop_db / 10))
     return int(np.count_nonzero(s > thr))
+
+
+def burst_frames(iq, n_frames, n_bins, window=256, nfft=256, mask_wideband=False):
+    """Length in frames of the burst in the strongest n_frames x n_bins tile.
+
+    The excess power over the floor in the tile's bins is summed over window frames
+    centred on the tile, and divided by the tile's mean excess per frame. A burst that
+    fills the tile and lies inside the window gives its own length; one longer than the
+    window, or cut by the capture end, gives about the part inside. The sum is of power,
+    not a count of frames over a threshold, so it holds at a per-cell SNR of 0 dB and below,
+    where a frame by frame decision would not. Its noise is about the floor times
+    sqrt(window / n_bins) over the tile's excess, so a burst near the detection threshold
+    is measured to within a few tile lengths.
+
+    A burst longer than the tile reads short at low SNR. The tile is the best of all the
+    positions along the burst, so its mean sits above the burst's level by the luck of the
+    noise (and of the symbols, for Wi-Fi). A continuous tone about 13 dB over the noise in
+    its bins reads about 0.9 of the window; one the packet tile only just detects, about
+    half. A burst as long as the tile has one position and no such bias.
+
+    The window should be shorter than twice the time a hopping link takes to come back to
+    the same channel, or its next packet in the tile's bins is counted as well. Floor and
+    mask_wideband are as in occupied_bins.
+    """
+    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
+    f0, b0 = _peak_tile(P, n_frames, n_bins)
+    excess = P[:, b0:b0 + n_bins].mean(axis=1) - med / np.log(2)
+    mid = f0 + n_frames // 2
+    lo, hi = max(mid - window // 2, 0), min(mid + window // 2, len(P))
+    peak = excess[f0:f0 + n_frames].mean()
+    return float(excess[lo:hi].sum() / peak)
