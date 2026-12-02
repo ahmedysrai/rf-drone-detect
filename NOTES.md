@@ -494,3 +494,45 @@ as on 11-27 (the mask uses no random numbers), so the drop at centred
 flags covered the packet. From -15 dB link SNR up every masked value is
 0.99 or more. Bursts shorter than 64 frames (0.8 ms) still need the full
 rise; the Wi-Fi model only makes 2 ms bursts, so that is untested.
+
+## 2026-12-02
+
+Packet length as a second shape feature (`detect.burst_frames`): the
+excess power in the peak tile's two bins, summed over 256 frames centred
+on the tile, over the tile's own excess per frame. A summed power rather
+than counting frames over a threshold, because at -20 dB the packet is
+about 0 dB over the noise in each cell.
+
+Trial run on seed 1, masked detector, 150 captures each. Link alone:
+median 39 frames at every SNR (the packet is 39.06), 99th percentile 62
+at -20 dB, 46 at -15 dB, 41 from -10 dB. Link at -20 dB with 0 dB Wi-Fi:
+79 at most. Nothing longer.
+
+What it is for: a carrier that stays on. The width gate passes it (it
+is narrow) and the Wi-Fi mask leaves it (same reason), so every other
+column detects it from -20 dB. The carrier reads short of the 256-frame
+window: the peak tile is the luckiest of hundreds of positions along it,
+so its level is too high. Detected carriers at -25 dB read 69 and 77 at
+the 1st and 5th percentile (median 109), at -20 dB 103 and 108, and from
+0 dB about 147 or more, the low end being carriers whose peak tile sat
+near a capture end, where the window is cut. Cut at 80 frames.
+
+Full run, seed 0, 200 per cell. New "short" column against "masked":
+
+    carrier dB   masked   short   (centred run; 15 MHz run similar)
+       -30        0.025   0.025
+       -27        0.120   0.055
+       -25        0.625   0.080
+       -20        1.000   0.000
+      0, 10       1.000   0.000
+
+The 8 % left at -25 dB are carriers only just over the threshold, whose
+length reads low. Every link-alone, Wi-Fi-only and link-with-Wi-Fi cell is
+the same in both columns, centred and 15 MHz off centre, except one:
+15 MHz, -6 dB Wi-Fi, link at -20 dB, 0.975 to 0.970 (one capture). The
+masked column reproduced 12-01 exactly.
+
+Caveat: 80 frames is set from the known 0.5 ms packet, like the tile. A
+link with packets longer than about 1 ms would be cut by it. A hopping
+link that stays on its channel for its whole dwell would read up to its
+dwell length. Both need the bank of tile sizes first.

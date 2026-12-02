@@ -21,7 +21,10 @@ Wi-Fi channel that covers only part of the capture is masked too. A
 sub-band stays masked while it stays raised, so a weak burst that only
 crosses the limit now and then is masked whole. A
 detection then has to occupy 12 bins (940 kHz) or fewer, which a Wi-Fi
-burst does not. A wideband energy detector is kept as the baseline.
+burst does not, and its energy in the patch's bins over the 256 frames
+around it has to add up to 80 frames (1 ms) of the patch's level or
+less, which a carrier that stays on does not. A wideband energy detector
+is kept as the baseline.
 `NOTES.md` has every step of that, with the numbers that led to it.
 
 ## Results
@@ -31,7 +34,7 @@ noise-only captures, each rate from 200 captures of 10 ms, seed 0. SNR is
 packet power over noise power in the whole 20 MHz; the Wi-Fi level is the
 burst power over the noise.
 
-| case | energy detector | tile with mask |
+| case | energy detector | tile with mask and both limits |
 |---|---|---|
 | link alone, -20 dB | 0.010 | 1.000 |
 | link alone, -8 dB | 0.450 | 1.000 |
@@ -39,6 +42,7 @@ burst power over the noise.
 | link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.995 |
 | Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 |
 | Wi-Fi alone at -5 dB, 15 MHz off centre (false alarms) | 0.035 | 0.020 |
+| carrier alone at -20 dB (false alarms) | 0.010 | 0.000 |
 
 ![Detection rate against link SNR](figures/detection_vs_snr.png)
 
@@ -52,13 +56,22 @@ With Wi-Fi alone at any level from -20 to 10 dB, centred or up to 15 MHz
 off centre, the masked tile's false alarm rate is 0.030 or less. With the
 link present, the lowest rate measured with Wi-Fi from -10 to 0 dB at 0,
 5, 10 or 15 MHz off centre is 0.935 (centred -8 and -3 dB Wi-Fi, link at
--20 dB). From -15 dB link SNR up it is 0.99 or more.
+-20 dB). From -15 dB link SNR up it is 0.99 or more. The length limit
+changes none of these except one capture (15 MHz off centre, -6 dB Wi-Fi,
+link at -20 dB: 0.975 to 0.970).
+
+A carrier that stays on anywhere in the link's channel span is detected
+in every capture from -20 dB without the length limit, and in none with
+it. Just above the detection threshold some still pass: 0.080 at -25 dB,
+where 0.625 are detected without the limit.
 
 How far to trust these numbers:
 
 * The 39 x 2 tile was picked by a sweep on this same link, so the detector
   knows the packet shape in advance. A real link with other timing would
-  do worse until there is a bank of tile sizes.
+  do worse until there is a bank of tile sizes. The 80 frame length limit
+  comes from the same packet: a link with packets over about 1 ms, or one
+  that stays on its channel for the whole dwell, would be rejected.
 * The packet has no Gaussian pulse shaping, so its skirts are wider than a
   real GFSK radio's.
 * Wi-Fi traffic is light: 2 ms bursts with a 5 ms mean gap, one channel.
@@ -72,8 +85,8 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 40 tests, a few seconds
-python experiments/detection_curves.py    # all centred tables, about 15 min
+pytest                                    # 46 tests, a few seconds
+python experiments/detection_curves.py    # all centred tables, about 30 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 ```
 
@@ -93,7 +106,7 @@ long.
 src/rfdrone/links.py     hopping control link and OFDM burst generators
 src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram
-src/rfdrone/detect.py    energy and tile detectors, Wi-Fi mask, width gate
+src/rfdrone/detect.py    energy and tile detectors, Wi-Fi mask, width and length
 experiments/             detection_curves.py prints every table above
 figures/                 detection_vs_snr.png, drawn by detection_curves.py --plot
 NOTES.md                 dated log of what was tried, including what failed

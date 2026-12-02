@@ -13,7 +13,9 @@ The "narrow" column is the tile detector with a limit on the occupied bandwidth 
 region it found, which is meant to reject wideband emitters such as Wi-Fi. "masked" is
 the same after leaving out the cells a wideband burst raised (detect.wideband_cells),
 with its own noise-only threshold, and with the width gate's floor taken from the peak
-tile's own spectrum (occupied_bins local_floor).
+tile's own spectrum (occupied_bins local_floor). "short" is "masked" with a limit on the
+length of the burst it found (detect.burst_frames), and a last table has a carrier that
+stays on and no link, so every detection there is a false alarm too.
 
     python experiments/detection_curves.py
     python experiments/detection_curves.py --plot figures/detection_vs_snr.png
@@ -25,7 +27,7 @@ import argparse
 
 import numpy as np
 
-from rfdrone.detect import energy_statistic, occupied_bins, tile_statistic
+from rfdrone.detect import burst_frames, energy_statistic, occupied_bins, tile_statistic
 from rfdrone.links import WIFI_20MHZ, fhss_control, ofdm_bursts
 from rfdrone.noise import complex_noise
 
@@ -42,6 +44,11 @@ WIFI = {**WIFI_20MHZ, "fc_hz": 0.0, "burst_s": 2e-3, "gap_s": 5e-3}
 # sits between the 2 to 9 a control packet gave and the 18 or more of a Wi-Fi burst at
 # -5 dB, in a trial run on seed 1 (NOTES.md, 2026-11-22). The tables below use seed 0.
 MAX_BINS = 12
+# "short" adds a limit on burst length (12.8 us frames). A packet is 39 frames. 80 frames
+# sits above every link value in a trial run on seed 1 (79 at most, link at -20 dB with
+# 0 dB Wi-Fi) and under the 69 to 77 of a carrier just strong enough to be detected (1st
+# and 5th percentiles at -25 dB). NOTES.md, 2026-12-02; the tables below use seed 0.
+MAX_FRAMES = 80
 
 
 def main():
@@ -51,6 +58,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--tile", type=int, nargs=2, default=[39, 2], metavar=("FRAMES", "BINS"))
     ap.add_argument("--max-bins", type=int, default=MAX_BINS)
+    ap.add_argument("--max-frames", type=float, default=MAX_FRAMES)
     ap.add_argument("--wifi-db", type=int, nargs="+", default=[-10, -8, -6, -3, 0],
                     help="Wi-Fi burst power over noise for the mixed tables, one table each")
     ap.add_argument("--wifi-fc-mhz", type=float, default=0.0,
@@ -81,9 +89,11 @@ def main():
         d["narrow"] = d["tile"] and occupied_bins(x, *args.tile) <= args.max_bins
         d["masked"] = d["masked"] and \
             occupied_bins(x, *args.tile, mask_wideband=True, local_floor=True) <= args.max_bins
+        d["short"] = d["masked"] and \
+            burst_frames(x, *args.tile, mask_wideband=True) <= args.max_frames
         return d
 
-    columns = ["energy", "tile", "narrow", "masked"]
+    columns = ["energy", "tile", "narrow", "masked", "short"]
 
     def table(title, snrs, make):
         print(title)
@@ -107,6 +117,13 @@ def main():
         iq, _ = ofdm_bursts(FS_HZ, DURATION_S, rng=rng, **wifi_params)
         return iq + complex_noise(n, 10 ** (-snr_db / 10), rng)
 
+    # a carrier that stays on for the whole capture, somewhere in the link's channel span,
+    # standing in for a receiver spur or any narrowband emitter that does not hop
+    def carrier_only(snr_db):
+        f_hz = rng.uniform(LINK["channels_hz"].min(), LINK["channels_hz"].max())
+        phase = 2 * np.pi * (f_hz * np.arange(n) / FS_HZ + rng.uniform())
+        return 10 ** (snr_db / 20) * np.exp(1j * phase) + complex_noise(n, 1.0, rng)
+
     # Wi-Fi bursts at a fixed level over the noise under the link; SNR is the link's, as in
     # the first table
     def link_and_wifi(wifi_db):
@@ -125,6 +142,7 @@ def main():
     for wifi_db in args.wifi_db:
         mixed[wifi_db] = table(f"FHSS link with {wifi_db} dB Wi-Fi", [-20, -15, -10, -5, 0, 10],
                                link_and_wifi(wifi_db))
+    table("Carrier only, no link", [-30, -27, -25, -20, -10, 0, 10], carrier_only)
     if args.plot:
         wifi_db = max(args.wifi_db)
         where = "centred" if args.wifi_fc_mhz == 0 else f"{args.wifi_fc_mhz:g} MHz off centre"
