@@ -151,10 +151,58 @@ def tile_statistic(iq, n_frames, n_bins, nfft=256, mask_wideband=False):
     With mask_wideband, cells flagged by wideband_cells are left out first.
     """
     P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
-    if n_frames > P.shape[0] or n_bins > nfft:
+    return _tile_db(P, med, n_frames, n_bins)
+
+
+def _tile_db(P, med, n_frames, n_bins):
+    if n_frames > P.shape[0] or n_bins > P.shape[1]:
         raise ValueError(f"tile {n_frames}x{n_bins} larger than spectrogram {P.shape}")
-    t = _box_mean(P, n_frames, n_bins)
-    return 10 * np.log10(t.max() / med)
+    return 10 * np.log10(_box_mean(P, n_frames, n_bins).max() / med)
+
+
+# Tile sizes for tile_bank_statistic: 10 to 156 frames (0.13 to 2 ms) by doubling, and 1, 2
+# or 4 bins (78 to 313 kHz). The 39 x 2 tile tuned to the simulated packet is one of them.
+TILE_BANK = tuple((f, b) for f in (10, 20, 39, 78, 156) for b in (1, 2, 4))
+
+
+def tile_bank_statistic(iq, tiles=TILE_BANK, nfft=256, mask_wideband=False):
+    """tile_statistic for each (n_frames, n_bins) in tiles, from one spectrogram.
+
+    Returns an array with one value in dB per tile. A burst gives the highest value over
+    noise in the tile nearest its own shape, but the tiles' noise-only values differ (a
+    small tile has a higher peak over the median), so the values are compared after each
+    is set against its own threshold (bank_thresholds).
+    """
+    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
+    return np.array([_tile_db(P, med, f, b) for f, b in tiles])
+
+
+def bank_thresholds(noise_stats, p_fa):
+    """Per-tile thresholds for a tile bank, from tile_bank_statistic over noise captures.
+
+    noise_stats is (n_captures, n_tiles). Every tile gets the same quantile q of its own
+    noise-only values, and q is the lowest at which no more than p_fa of the captures have
+    any tile over its threshold. The tiles overlap, so their exceedances are correlated and
+    q lies between 1 - p_fa (all tiles alike) and 1 - p_fa / n_tiles (all independent).
+    A capture is then detected when its largest margin, value minus threshold, is over 0,
+    and the tile with that margin is the bank's estimate of the burst's shape.
+    """
+    noise_stats = np.asarray(noise_stats)
+    n = len(noise_stats)
+    if p_fa * n < 1:
+        raise ValueError(f"{n} noise captures cannot set a false alarm rate of {p_fa:g}")
+
+    def rate(q):
+        thr = np.quantile(noise_stats, q, axis=0)
+        return np.mean((noise_stats > thr).any(axis=1)), thr
+
+    lo, hi = 1 - p_fa, 1 - p_fa / noise_stats.shape[1]
+    if rate(lo)[0] <= p_fa:
+        return rate(lo)[1]
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if rate(mid)[0] <= p_fa else (mid, hi)
+    return rate(hi)[1]
 
 
 def _peak_tile(P, n_frames, n_bins):

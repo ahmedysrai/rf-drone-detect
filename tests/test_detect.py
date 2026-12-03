@@ -2,11 +2,14 @@ import numpy as np
 import pytest
 
 from rfdrone.detect import (
+    TILE_BANK,
     _box_mean,
     _hold,
+    bank_thresholds,
     burst_frames,
     energy_statistic,
     occupied_bins,
+    tile_bank_statistic,
     tile_statistic,
     wideband_cells,
 )
@@ -297,3 +300,60 @@ def test_burst_frames_leaves_out_a_packet_outside_the_window(rng):
     # window reaches after the tile centre
     iq = _tone_bursts(781, [(300, 39), (500, 39)]) + complex_noise(256 * 781, 10.0, rng)
     assert burst_frames(iq, 39, 2) == pytest.approx(39, abs=4)
+
+
+def test_tile_bank_gives_the_tile_statistic_of_each_tile(rng):
+    wifi, _ = ofdm_bursts(20e6, 4e-3, fc_hz=0.0, burst_s=1e-3, gap_s=1e-3, rng=rng,
+                          **WIFI_20MHZ)
+    iq = wifi[:256 * 312] + 0.2 * _tone_bursts(312, [(100, 39)]) + complex_noise(256 * 312, 1.0, rng)
+    tiles = [(10, 1), (39, 2), (156, 4)]
+    for mask in (False, True):
+        got = tile_bank_statistic(iq, tiles, mask_wideband=mask)
+        want = [tile_statistic(iq, f, b, mask_wideband=mask) for f, b in tiles]
+        assert got == pytest.approx(want)
+
+
+def test_bank_thresholds_of_identical_tiles_is_one_quantile(rng):
+    x = rng.standard_normal(1000)
+    thr = bank_thresholds(np.column_stack([x, x, x]), 0.01)
+    assert thr == pytest.approx([np.quantile(x, 0.99)] * 3)
+
+
+def test_bank_thresholds_hold_the_rate_over_independent_tiles(rng):
+    stats = rng.standard_normal((4000, 8))
+    thr = bank_thresholds(stats, 0.02)
+    assert 0.02 - 5 / 4000 <= np.mean((stats > thr).any(axis=1)) <= 0.02
+    # each tile alone is held well under 0.02, close to 0.02 / 8
+    assert np.all(thr > np.quantile(stats, 0.995, axis=0))
+
+
+def test_bank_thresholds_need_enough_noise_captures(rng):
+    with pytest.raises(ValueError):
+        bank_thresholds(rng.standard_normal((50, 4)), 0.01)
+
+
+@pytest.fixture(scope="module")
+def bank_thr():
+    # 200 frame captures, enough for the 156 frame tiles
+    noise_rng = np.random.default_rng(11)
+    h0 = [tile_bank_statistic(complex_noise(256 * 200, 1.0, noise_rng)) for _ in range(200)]
+    return bank_thresholds(h0, 0.05)
+
+
+@pytest.mark.parametrize("length", [10, 156])
+def test_bank_picks_a_tile_as_long_as_the_burst(rng, bank_thr, length):
+    iq = np.sqrt(0.1) * _tone_bursts(200, [(20, length)]) + complex_noise(256 * 200, 1.0, rng)
+    margin = tile_bank_statistic(iq) - bank_thr
+    assert TILE_BANK[margin.argmax()][0] == length
+
+
+def test_bank_detects_a_long_weak_burst_the_packet_tile_misses(rng, bank_thr):
+    # 2 ms on one channel, a few dB over the noise in each of its cells: the 39 frame tile
+    # averages too few frames to lift it past its threshold as often
+    i = TILE_BANK.index((39, 2))
+    margins = np.array([
+        tile_bank_statistic(np.sqrt(0.003) * _tone_bursts(200, [(20, 156)])
+                            + complex_noise(256 * 200, 1.0, rng)) - bank_thr
+        for _ in range(40)])
+    assert np.mean(margins.max(axis=1) > 0) >= 0.6
+    assert np.mean(margins[:, i] > 0) <= 0.35
