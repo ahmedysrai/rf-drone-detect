@@ -536,3 +536,56 @@ Caveat: 80 frames is set from the known 0.5 ms packet, like the tile. A
 link with packets longer than about 1 ms would be cut by it. A hopping
 link that stays on its channel for its whole dwell would read up to its
 dwell length. Both need the bank of tile sizes first.
+
+## 2026-12-03
+
+Bank of tile sizes (`detect.tile_bank_statistic`, `detect.bank_thresholds`):
+15 tiles, 10, 20, 39, 78 and 156 frames (0.13 to 2 ms) by 1, 2 and 4
+bins, all from one masked spectrogram. Each tile is held at the same
+quantile of its own noise-only values, the lowest that keeps "any tile
+over its threshold" at 1 %. That came out at 0.9990 on 2000 noise
+captures, between 0.99 (tiles all alike) and 0.99933 (all independent),
+so the tiles are only loosely correlated. It puts the 39 x 2 tile's
+threshold at 4.41 dB instead of 4.27 dB on its own. The tile with the
+largest margin over its threshold is the winner, and the width gate uses
+that tile.
+
+`experiments/tile_bank.py`, seed 0, 200 captures a cell: the fixed 39 x 2
+tile against the bank, both masked with the width gate, on the usual link
+with only the packet length changed. SNR is still packet power over the
+whole capture, so a shorter packet has less energy at the same SNR.
+
+    packet     SNR    fixed   bank
+    0.125 ms   -17    0.495   0.880
+    0.25 ms    -20    0.395   0.490
+    0.5 ms     -23    0.240   0.180
+    1 ms       -23    0.710   0.805
+    2 ms       -26    0.115   0.355
+    2 ms       -23    0.960   1.000
+
+Those are the SNRs where the two differ; a few dB either side both are
+at 0 or 1. Seed 1 gives the same picture (0.385 -> 0.785, 0.340 -> 0.510,
+0.275 -> 0.205, 0.665 -> 0.890, 0.085 -> 0.450). So the gain is about
+1 to 2 dB on packets 2 to 4 times shorter or longer than the one the
+fixed tile was tuned to, and the price is a fraction of a dB on that
+packet, from the higher threshold. The detection floor moves with packet
+length by roughly 6 dB for 16 times the length, about the square root
+law of averaging power.
+
+The winning tile's length matched the packet in every row where most
+captures were detected: median 10, 20, 39, 78 and 156 frames. Its width
+was 1 or 2 bins, 1 from about -14 dB up. So the bank gives a length
+estimate for free, which is what the 80 frame limit of 12-02 was missing.
+
+Noise-only check on 1000 fresh captures, before the width gate: fixed
+0.018, bank 0.017 (seed 1: 0.013 and 0.011). Both above 1 %, by about
+what 20 exceedances in 2000 captures leave as uncertainty in the
+threshold. Wi-Fi alone centred, -10 to 10 dB: bank 0.020 at most, fixed
+0.020 at most.
+
+The length limit is left out of this script. With the bank it could be
+set against the winning tile instead of 80 frames, but a carrier that
+stays on would then win the 156 frame tile and read 150 to 256 frames,
+which a 2 ms packet also reads. A hopping link that sits on its channel
+for the whole dwell and a carrier differ only in that the link leaves;
+the burst_frames window would have to see that.

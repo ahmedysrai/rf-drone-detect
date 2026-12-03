@@ -68,10 +68,14 @@ where 0.625 are detected without the limit.
 How far to trust these numbers:
 
 * The 39 x 2 tile was picked by a sweep on this same link, so the detector
-  knows the packet shape in advance. A real link with other timing would
-  do worse until there is a bank of tile sizes. The 80 frame length limit
-  comes from the same packet: a link with packets over about 1 ms, or one
-  that stays on its channel for the whole dwell, would be rejected.
+  knows the packet shape in advance. A bank of 15 tile sizes (0.13 to
+  2 ms, 1 to 4 bins) does without that: on packets of 0.125, 0.25, 1 and
+  2 ms it detects about 1 to 2 dB further down than the fixed tile, and on
+  the 0.5 ms packet it loses a fraction of a dB (`experiments/tile_bank.py`,
+  `NOTES.md` 2026-12-03). The tables above still use the fixed tile. The
+  80 frame length limit comes from the same packet: a link with packets
+  over about 1 ms, or one that stays on its channel for the whole dwell,
+  would be rejected.
 * The packet has no Gaussian pulse shaping, so its skirts are wider than a
   real GFSK radio's.
 * Wi-Fi traffic is light: 2 ms bursts with a 5 ms mean gap, one channel.
@@ -85,9 +89,10 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 46 tests, a few seconds
+pytest                                    # 53 tests, a few seconds
 python experiments/detection_curves.py    # all centred tables, about 30 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
+python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 ```
 
 To redraw the figure, install the plot extra and add `--plot`:
@@ -106,8 +111,9 @@ long.
 src/rfdrone/links.py     hopping control link and OFDM burst generators
 src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram
-src/rfdrone/detect.py    energy and tile detectors, Wi-Fi mask, width and length
-experiments/             detection_curves.py prints every table above
+src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width and length
+experiments/             detection_curves.py prints every table above;
+                         tile_bank.py the fixed tile against the bank
 figures/                 detection_vs_snr.png, drawn by detection_curves.py --plot
 NOTES.md                 dated log of what was tried, including what failed
 ```
