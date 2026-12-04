@@ -9,6 +9,7 @@ from rfdrone.detect import (
     burst_frames,
     energy_statistic,
     occupied_bins,
+    quiet_level,
     tile_bank_statistic,
     tile_statistic,
     wideband_cells,
@@ -357,3 +358,31 @@ def test_bank_detects_a_long_weak_burst_the_packet_tile_misses(rng, bank_thr):
         for _ in range(40)])
     assert np.mean(margins.max(axis=1) > 0) >= 0.6
     assert np.mean(margins[:, i] > 0) <= 0.35
+
+
+def test_quiet_level_of_a_continuous_tone_is_near_one(rng):
+    iq = _tone_bursts(781, [(0, 781)]) + complex_noise(256 * 781, 0.1, rng)
+    assert quiet_level(iq, 156, 1) > 0.9
+
+
+def test_quiet_level_of_a_dwell_long_burst_that_comes_back_is_near_zero(rng):
+    # on the channel in dwells 1, 3 and 5 of a 2 ms dwell link: summed over the capture it
+    # reads 468 frames, and every side of every burst holds another, but a dwell of noise
+    # lies between them
+    iq = _tone_bursts(781, [(0, 156), (312, 156), (624, 156)]) \
+        + complex_noise(256 * 781, 0.1, rng)
+    assert burst_frames(iq, 156, 1, window=781) == pytest.approx(468, rel=0.05)
+    assert abs(quiet_level(iq, 156, 1)) < 0.05
+
+
+def test_quiet_level_finds_the_gap_before_the_tile(rng):
+    # the only noise stretch long enough lies before the tile
+    iq = _tone_bursts(781, [(250, 531)]) + complex_noise(256 * 781, 0.1, rng)
+    assert abs(quiet_level(iq, 156, 1)) < 0.05
+
+
+def test_quiet_level_needs_a_stretch_outside_the_tile(rng):
+    # 156 frames of tile and 39 of guard each side leave nothing of 200 frames
+    iq = complex_noise(256 * 200, 1.0, rng)
+    with pytest.raises(ValueError, match="no stretch"):
+        quiet_level(iq, 156, 1)

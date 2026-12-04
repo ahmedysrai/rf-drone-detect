@@ -275,3 +275,43 @@ def burst_frames(iq, n_frames, n_bins, window=256, nfft=256, mask_wideband=False
     lo, hi = max(mid - window // 2, 0), min(mid + window // 2, len(P))
     peak = excess[f0:f0 + n_frames].mean()
     return float(excess[lo:hi].sum() / peak)
+
+
+def quiet_level(iq, n_frames, n_bins, guard=None, nfft=256, mask_wideband=False):
+    """Level in the strongest tile's bins at their quietest, over the level in the tile.
+
+    The excess power over the floor in the tile's bins is averaged over every stretch of
+    n_frames // 2 frames that stays clear of the tile and of guard frames each side of it
+    (n_frames // 4 by default). The lowest of these over the tile's own excess is
+    returned. An emitter that stays on gives about its level over the tile's in every
+    stretch, so 0.5 to 1 once it is clear of the noise. A hopping link leaves its channel,
+    so some stretch holds only noise and the value is near 0, or below it, since it is the
+    lowest of many noisy stretches.
+
+    It is meant for tiles as long as a dwell, where burst_frames cannot tell a packet that
+    fills its dwell from a carrier. The link cannot use the same channel in two dwells in
+    a row, so after a dwell-long burst there is at least a dwell of noise in its bins, and
+    a stretch of half a tile fits in it with the guard. The lowest stretch rather than the
+    mean over the capture keeps a link that comes back to the channel later from reading
+    like a carrier. The guard allows for the tile starting a little off the burst. Floor
+    and mask_wideband are as in occupied_bins.
+    """
+    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
+    f0, b0 = _peak_tile(P, n_frames, n_bins)
+    excess = P[:, b0:b0 + n_bins].mean(axis=1) - med / np.log(2)
+    guard = n_frames // 4 if guard is None else guard
+    n = max(n_frames // 2, 1)
+    lows = [_moving_min_mean(x, n) for x in (excess[:max(f0 - guard, 0)],
+                                              excess[f0 + n_frames + guard:])]
+    lows = [v for v in lows if v is not None]
+    if not lows:
+        raise ValueError(f"no stretch of {n} frames outside the tile and its guard")
+    return float(min(lows) / excess[f0:f0 + n_frames].mean())
+
+
+def _moving_min_mean(x, n):
+    """Lowest mean of x over n consecutive values, or None if x is shorter than n."""
+    if len(x) < n:
+        return None
+    c = np.concatenate([[0.0], np.cumsum(x)])
+    return (c[n:] - c[:-n]).min() / n
