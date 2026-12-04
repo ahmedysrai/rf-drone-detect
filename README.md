@@ -75,7 +75,11 @@ How far to trust these numbers:
   `NOTES.md` 2026-12-03). The tables above still use the fixed tile. The
   80 frame length limit comes from the same packet: a link with packets
   over about 1 ms, or one that stays on its channel for the whole dwell,
-  would be rejected.
+  would be rejected. With the bank I use a different test, that the
+  winning tile's bins go quiet somewhere else in the capture. It passes
+  every link from 0.125 to 2 ms that the bank detects, and lets through
+  0.005 of carriers at -23 dB and 0.22 at most just above the threshold
+  (-27 dB), against 0.56 there for the bank alone (`NOTES.md` 2026-12-04).
 * The packet has no Gaussian pulse shaping, so its skirts are wider than a
   real GFSK radio's.
 * Wi-Fi traffic is light: 2 ms bursts with a 5 ms mean gap, one channel.
@@ -89,7 +93,7 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 53 tests, a few seconds
+pytest                                    # 57 tests, a few seconds
 python experiments/detection_curves.py    # all centred tables, about 30 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
@@ -111,7 +115,8 @@ long.
 src/rfdrone/links.py     hopping control link and OFDM burst generators
 src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram
-src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width and length
+src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length
+                         and quiet level
 experiments/             detection_curves.py prints every table above;
                          tile_bank.py the fixed tile against the bank
 figures/                 detection_vs_snr.png, drawn by detection_curves.py --plot

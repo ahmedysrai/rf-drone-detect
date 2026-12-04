@@ -589,3 +589,76 @@ stays on would then win the 156 frame tile and read 150 to 256 frames,
 which a 2 ms packet also reads. A hopping link that sits on its channel
 for the whole dwell and a carrier differ only in that the link leaves;
 the burst_frames window would have to see that.
+
+## 2026-12-04
+
+A length limit that works with the bank. The problem from 12-03: a
+carrier wins the 156 frame tile, and so does a 2 ms packet that fills its
+dwell, and both read 150 frames or more. What differs is that the link
+leaves the channel.
+
+First try, on seed 1 (1000 noise captures for the thresholds, 150
+captures a cell): the mean excess in the winning tile's bins over every
+frame outside the tile and a guard of one tile length, over the tile's
+own excess. Links read about 0 and carriers 0.2 to 1, but a link that
+comes back to the same channel later in the capture reads the fraction of
+the rest of the capture it filled. For 2 ms packets that was up to 0.50
+(0.98 once, three visits in five dwells), and carriers just over the
+threshold go as low as 0.22. Dropped.
+
+Second try, `detect.quiet_level`: the lowest mean excess over any stretch
+of half a tile outside the tile and a guard of a quarter tile, over the
+tile's excess. The link never uses a channel in two dwells in a row, so a
+dwell of noise follows (or precedes) every dwell-long burst, and half a
+tile fits in it. A first version cut the frames into whole-tile stretches
+laid out from the tile; its unit test with the tone back two dwells later
+read 0.25, because no whole stretch fitted in the gap, so the stretches
+became half a tile and sliding.
+
+Trial, seed 1, 200 captures a cell, masked bank with the width gate:
+
+    links detected                   quiet_level, largest
+    0.125 ms -17 dB                  -0.167
+    0.25 ms -20 dB                   -0.245
+    0.5 ms -23 dB                    -0.290
+    1 ms -20 dB                      -0.139
+    2 ms -20 dB                      -0.037
+    any packet at 10 dB              -0.000 (still below 0)
+
+    carriers     5th pct   median
+    -27 dB       -0.29     0.05
+    -25 dB       -0.02     0.23
+    -23 dB        0.23     0.39
+    -20 dB        0.44     0.58
+
+The value is the lowest of many noisy stretches, so it is below 0 for a
+link at every SNR and is pulled down for a carrier too, which is why
+carriers just over the threshold read low. The cut is 0: a link only
+fails it if every stretch outside its tile comes out above the floor.
+
+Full run, `experiments/tile_bank.py`, seed 0, 200 captures a cell. The
+fixed and bank columns are the same as on 12-03. The new "quiet" column
+(bank and quiet_level at or under 0) equals the bank column in every
+link row, 0.125 to 2 ms, and in the Wi-Fi-only table. Carrier alone:
+
+    carrier dB   fixed   bank   quiet
+       -30       0.025   0.035  0.035
+       -28       0.030   0.230  0.155
+       -27       0.100   0.560  0.220
+       -26       0.280   0.930  0.180
+       -25       0.520   1.000  0.055
+       -23       0.995   1.000  0.005
+    -20, 0       1.000   1.000  0.000
+
+So the bank with this test needs no packet length, keeps every link it
+detects, and drops carriers from -23 dB up. Near the threshold it is
+weaker than the 80 frame limit on the fixed tile was (0.080 at -25 dB on
+12-02, here 0.055, but 0.22 at -27 dB where the bank detects far more
+carriers than the fixed tile). The bank detects a carrier about 2 dB
+further down than the fixed tile does, as it would a long packet.
+
+Limits: a 10 ms capture of a 2 ms dwell link has only five dwells, so
+the test leans on the no-repeat rule of the generator. A link that may
+stay on a channel for two dwells running, or a capture shorter than about
+two dwells, would need a longer capture. A carrier that switches off for
+half a tile somewhere in the capture passes.
