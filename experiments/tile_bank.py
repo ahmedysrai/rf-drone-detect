@@ -17,7 +17,7 @@ so every detection there is a false alarm.
 import argparse
 
 import numpy as np
-from detection_curves import DURATION_S, FS_HZ, LINK, MAX_BINS, WIFI
+from detection_curves import DURATION_S, FS_HZ, LINK, MAX_BINS, QUIET_MAX, WIFI
 
 from rfdrone.detect import (
     TILE_BANK,
@@ -30,11 +30,6 @@ from rfdrone.links import fhss_control, ofdm_bursts
 from rfdrone.noise import complex_noise
 
 FIXED = TILE_BANK.index((39, 2))
-# A hopping link leaves the winning tile's bins, so its quietest stretch there holds only
-# noise and quiet_level comes out below 0: the lowest of many noisy stretches. In a trial
-# run on seed 1 it was -0.04 at most on packets of 0.125 to 2 ms (2 ms at -20 dB), and
-# a carrier detected at -25 dB was over 0 in 0.95 of captures (NOTES.md, 2026-12-04).
-QUIET_MAX = 0.0
 
 
 def main():

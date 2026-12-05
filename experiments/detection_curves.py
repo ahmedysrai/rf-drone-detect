@@ -15,19 +15,31 @@ the same after leaving out the cells a wideband burst raised (detect.wideband_ce
 with its own noise-only threshold, and with the width gate's floor taken from the peak
 tile's own spectrum (occupied_bins local_floor). "short" is "masked" with a limit on the
 length of the burst it found (detect.burst_frames), and a last table has a carrier that
-stays on and no link, so every detection there is a false alarm too.
+stays on and no link, so every detection there is a false alarm too. "bank" is the
+bank of tile sizes with the mask, the width gate on the tile that won and the quiet test
+in place of the length limit (detect.bank_detect), which needs neither the packet shape
+nor its length in advance.
 
     python experiments/detection_curves.py
     python experiments/detection_curves.py --plot figures/detection_vs_snr.png
 
---plot draws the energy and masked columns of the link-only table and of the mixed
+--plot draws the energy and bank columns of the link-only table and of the mixed
 table at the strongest --wifi-db level against link SNR (needs matplotlib).
 """
 import argparse
 
 import numpy as np
 
-from rfdrone.detect import burst_frames, energy_statistic, occupied_bins, tile_statistic
+from rfdrone.detect import (
+    TILE_BANK,
+    bank_detect,
+    bank_thresholds,
+    burst_frames,
+    energy_statistic,
+    occupied_bins,
+    tile_bank_statistic,
+    tile_statistic,
+)
 from rfdrone.links import WIFI_20MHZ, fhss_control, ofdm_bursts
 from rfdrone.noise import complex_noise
 
@@ -49,6 +61,12 @@ MAX_BINS = 12
 # 0 dB Wi-Fi) and under the 69 to 77 of a carrier just strong enough to be detected (1st
 # and 5th percentiles at -25 dB). NOTES.md, 2026-12-02; the tables below use seed 0.
 MAX_FRAMES = 80
+# "bank" asks the winning tile's bins to go quiet somewhere else in the capture. A hopping
+# link leaves them, so its quietest stretch there holds only noise and quiet_level comes
+# out below 0: the lowest of many noisy stretches. In a trial run on seed 1 it was -0.04 at
+# most on packets of 0.125 to 2 ms (2 ms at -20 dB), and a carrier detected at -25 dB was
+# over 0 in 0.95 of captures (NOTES.md, 2026-12-04).
+QUIET_MAX = 0.0
 
 
 def main():
@@ -68,32 +86,42 @@ def main():
     args = ap.parse_args()
     wifi_params = {**WIFI, "fc_hz": args.wifi_fc_mhz * 1e6}
 
-    detectors = {
-        "energy": energy_statistic,
-        "tile": lambda x: tile_statistic(x, *args.tile),
-        "masked": lambda x: tile_statistic(x, *args.tile, mask_wideband=True),
-    }
+    # the masked tile is one of the bank's tiles unless --tile picks another
+    i_tile = TILE_BANK.index(tuple(args.tile)) if tuple(args.tile) in TILE_BANK else None
+
+    def statistics(x):
+        bank = tile_bank_statistic(x, mask_wideband=True)
+        masked = bank[i_tile] if i_tile is not None else \
+            tile_statistic(x, *args.tile, mask_wideband=True)
+        return {"energy": energy_statistic(x), "tile": tile_statistic(x, *args.tile),
+                "masked": masked}, bank
+
     rng = np.random.default_rng(args.seed)
     n = round(DURATION_S * FS_HZ)
-    h0 = {k: [] for k in detectors}
+    h0, h0_bank = {}, []
     for _ in range(args.noise_trials):
-        x = complex_noise(n, 1.0, rng)
-        for k, f in detectors.items():
-            h0[k].append(f(x))
+        s, bank = statistics(complex_noise(n, 1.0, rng))
+        for k, v in s.items():
+            h0.setdefault(k, []).append(v)
+        h0_bank.append(bank)
     thr_db = {k: np.quantile(v, 0.99) for k, v in h0.items()}
     for k, t in thr_db.items():
         print(f"{k} threshold {t:.2f} dB from {args.noise_trials} noise-only captures")
+    thr_bank = bank_thresholds(h0_bank, 0.01)
+    print(f"bank thresholds {thr_bank.min():.2f} to {thr_bank.max():.2f} dB, 1 % over all tiles")
 
     def decide(x):
-        d = {k: f(x) > thr_db[k] for k, f in detectors.items()}
+        s, bank = statistics(x)
+        d = {k: s[k] > thr_db[k] for k in s}
         d["narrow"] = d["tile"] and occupied_bins(x, *args.tile) <= args.max_bins
         d["masked"] = d["masked"] and \
             occupied_bins(x, *args.tile, mask_wideband=True, local_floor=True) <= args.max_bins
         d["short"] = d["masked"] and \
             burst_frames(x, *args.tile, mask_wideband=True) <= args.max_frames
+        d["bank"] = bank_detect(x, thr_bank, args.max_bins, QUIET_MAX, stats=bank) is not None
         return d
 
-    columns = ["energy", "tile", "narrow", "masked", "short"]
+    columns = ["energy", "tile", "narrow", "masked", "short", "bank"]
 
     def table(title, snrs, make):
         print(title)
@@ -157,8 +185,8 @@ def plot_rates(path, alone, mixed, mixed_label, trials):
     fig, ax = plt.subplots(figsize=(6, 4))
     for rates, style, label in [(alone, "-", "link alone"), (mixed, "--", mixed_label)]:
         snrs = sorted(rates)
-        for k, color in [("energy", "tab:gray"), ("masked", "tab:blue")]:
-            name = "energy detector" if k == "energy" else "tile with mask"
+        for k, color in [("energy", "tab:gray"), ("bank", "tab:blue")]:
+            name = "energy detector" if k == "energy" else "tile bank"
             ax.plot(snrs, [rates[s][k] for s in snrs], style, color=color, marker="o",
                     markersize=3, label=f"{name}, {label}")
     ax.set_xlabel("link SNR over the 20 MHz capture (dB)")
