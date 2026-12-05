@@ -205,6 +205,30 @@ def bank_thresholds(noise_stats, p_fa):
     return rate(hi)[1]
 
 
+def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, stats=None):
+    """Tile bank detector with the Wi-Fi mask, the width gate and the quiet test.
+
+    Returns the winning (n_frames, n_bins) tile, or None if nothing was detected. The
+    capture is detected when some tile is over its threshold (bank_thresholds, from
+    masked noise captures), the tile with the largest margin occupies max_bins bins or
+    fewer (occupied_bins with the mask and the local floor), and its bins go quiet
+    somewhere else in the capture (quiet_level at or under quiet_max). stats, if given,
+    is tile_bank_statistic(iq, tiles, nfft, mask_wideband=True), to save working it out
+    again.
+    """
+    if stats is None:
+        stats = tile_bank_statistic(iq, tiles, nfft, mask_wideband=True)
+    margin = np.asarray(stats) - thresholds
+    if margin.max() <= 0:
+        return None
+    win = tiles[margin.argmax()]
+    if occupied_bins(iq, *win, nfft=nfft, mask_wideband=True, local_floor=True) > max_bins:
+        return None
+    if quiet_level(iq, *win, nfft=nfft, mask_wideband=True) > quiet_max:
+        return None
+    return win
+
+
 def _peak_tile(P, n_frames, n_bins):
     """First frame and first bin of the n_frames x n_bins tile with the highest mean."""
     if n_frames > P.shape[0] or n_bins > P.shape[1]:

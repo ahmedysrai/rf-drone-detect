@@ -5,6 +5,7 @@ from rfdrone.detect import (
     TILE_BANK,
     _box_mean,
     _hold,
+    bank_detect,
     bank_thresholds,
     burst_frames,
     energy_statistic,
@@ -386,3 +387,29 @@ def test_quiet_level_needs_a_stretch_outside_the_tile(rng):
     iq = complex_noise(256 * 200, 1.0, rng)
     with pytest.raises(ValueError, match="no stretch"):
         quiet_level(iq, 156, 1)
+
+
+@pytest.fixture(scope="module")
+def bank_thr_400():
+    # 400 frame captures, room for the quiet test round a 156 frame tile. The mask flags
+    # nothing in noise alone, so unmasked noise statistics give the masked thresholds
+    noise_rng = np.random.default_rng(12)
+    h0 = [tile_bank_statistic(complex_noise(256 * 400, 1.0, noise_rng)) for _ in range(100)]
+    return bank_thresholds(h0, 0.05)
+
+
+def test_bank_detect_finds_packets_that_hop(rng, bank_thr_400):
+    iq = np.sqrt(0.1) * (_tone_bursts(400, [(50, 39)]) + _tone_bursts(400, [(250, 39)], 4.1e6)) \
+        + complex_noise(256 * 400, 1.0, rng)
+    assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) == (39, 1)
+
+
+def test_bank_detect_rejects_a_carrier_the_bank_alone_detects(rng, bank_thr_400):
+    iq = np.sqrt(0.01) * _tone_bursts(400, [(0, 400)]) + complex_noise(256 * 400, 1.0, rng)
+    assert (tile_bank_statistic(iq, mask_wideband=True) > bank_thr_400).any()
+    assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) is None
+
+
+def test_bank_detect_rejects_wifi(rng, bank_thr_400):
+    iq = _wifi_in_noise(rng, 100, 256 * 400, 1.0)
+    assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) is None
