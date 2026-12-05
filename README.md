@@ -25,6 +25,12 @@ burst does not, and its energy in the patch's bins over the 256 frames
 around it has to add up to 80 frames (1 ms) of the patch's level or
 less, which a carrier that stays on does not. A wideband energy detector
 is kept as the baseline.
+
+A second detector does without the packet shape: a bank of 15 tile sizes
+(0.13 to 2 ms, 1 to 4 bins), each with its own threshold, the same mask
+and width limit, and in place of the length limit a check that the
+winning tile's bins go quiet somewhere else in the capture, which a
+hopping link does and a carrier does not.
 `NOTES.md` has every step of that, with the numbers that led to it.
 
 ## Results
@@ -34,20 +40,22 @@ noise-only captures, each rate from 200 captures of 10 ms, seed 0. SNR is
 packet power over noise power in the whole 20 MHz; the Wi-Fi level is the
 burst power over the noise.
 
-| case | energy detector | tile with mask and both limits |
-|---|---|---|
-| link alone, -20 dB | 0.010 | 1.000 |
-| link alone, -8 dB | 0.450 | 1.000 |
-| link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.955 |
-| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.995 |
-| Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 |
-| Wi-Fi alone at -5 dB, 15 MHz off centre (false alarms) | 0.035 | 0.020 |
-| carrier alone at -20 dB (false alarms) | 0.010 | 0.000 |
+| case | energy detector | tile with mask and both limits | tile bank |
+|---|---|---|---|
+| link alone, -22 dB | 0.005 | 0.695 | 0.590 |
+| link alone, -20 dB | 0.010 | 1.000 | 1.000 |
+| link alone, -8 dB | 0.450 | 1.000 | 1.000 |
+| link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.955 | 0.935 |
+| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.995 | 0.965 |
+| Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 | 0.025 |
+| Wi-Fi alone at -10 dB, 15 MHz off centre (false alarms) | 0.015 | 0.020 | 0.120 |
+| carrier alone at -20 dB (false alarms) | 0.010 | 0.000 | 0.000 |
 
 ![Detection rate against link SNR](figures/detection_vs_snr.png)
 
-The figure shows the link-alone table and the centred 0 dB Wi-Fi table
-from -30 to 10 dB link SNR, from the same run as the table above.
+The figure shows the energy detector and the tile bank on the link-alone
+table and the centred 0 dB Wi-Fi table from -30 to 10 dB link SNR, from
+the same run as the table above.
 
 The energy detector's high rates with Wi-Fi present are Wi-Fi, not the
 link: it fires just as often with no link at all.
@@ -60,10 +68,21 @@ link present, the lowest rate measured with Wi-Fi from -10 to 0 dB at 0,
 changes none of these except one capture (15 MHz off centre, -6 dB Wi-Fi,
 link at -20 dB: 0.975 to 0.970).
 
+The tile bank gives up about half a dB on this packet, the one the fixed
+tile was tuned to, and up to 4 points at -20 dB link SNR with Wi-Fi
+present (lowest 0.895, centred -8 dB Wi-Fi). From -15 dB up it is 0.990
+or more. Its weak spot is Wi-Fi alone at -10 dB on a channel 15 MHz off
+centre: 0.120 false alarms, against 0.020 for the fixed tile. The part
+of that channel inside the capture is too weak for the mask and for the
+width limit, and the bank's long, wide tiles add up enough of it
+(`NOTES.md` 2026-12-05). Elsewhere its Wi-Fi-only rate is 0.035 or less.
+
 A carrier that stays on anywhere in the link's channel span is detected
 in every capture from -20 dB without the length limit, and in none with
 it. Just above the detection threshold some still pass: 0.080 at -25 dB,
-where 0.625 are detected without the limit.
+where 0.625 are detected without the limit. The tile bank's quiet check
+also lets none through from -20 dB, but 0.225 at -27 dB, where the bank
+picks up carriers the fixed tile does not see.
 
 How far to trust these numbers:
 
@@ -72,14 +91,14 @@ How far to trust these numbers:
   2 ms, 1 to 4 bins) does without that: on packets of 0.125, 0.25, 1 and
   2 ms it detects about 1 to 2 dB further down than the fixed tile, and on
   the 0.5 ms packet it loses a fraction of a dB (`experiments/tile_bank.py`,
-  `NOTES.md` 2026-12-03). The tables above still use the fixed tile. The
-  80 frame length limit comes from the same packet: a link with packets
-  over about 1 ms, or one that stays on its channel for the whole dwell,
-  would be rejected. With the bank I use a different test, that the
-  winning tile's bins go quiet somewhere else in the capture. It passes
-  every link from 0.125 to 2 ms that the bank detects, and lets through
-  0.005 of carriers at -23 dB and 0.22 at most just above the threshold
-  (-27 dB), against 0.56 there for the bank alone (`NOTES.md` 2026-12-04).
+  `NOTES.md` 2026-12-03). The 80 frame length limit comes from the same
+  packet: a link with packets over about 1 ms, or one that stays on its
+  channel for the whole dwell, would be rejected. The bank's quiet check
+  passes every link from 0.125 to 2 ms that the bank detects
+  (`NOTES.md` 2026-12-04). The bank will replace the fixed tile once the
+  off-centre Wi-Fi case above is fixed.
+* The quiet check leans on the simulated link never using a channel in two
+  dwells running, with five dwells in a 10 ms capture.
 * The packet has no Gaussian pulse shaping, so its skirts are wider than a
   real GFSK radio's.
 * Wi-Fi traffic is light: 2 ms bursts with a 5 ms mean gap, one channel.
@@ -93,8 +112,8 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 57 tests, a few seconds
-python experiments/detection_curves.py    # all centred tables, about 30 min
+pytest                                    # 60 tests, a few seconds
+python experiments/detection_curves.py    # all centred tables, about 45 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 ```

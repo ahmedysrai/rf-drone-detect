@@ -662,3 +662,67 @@ the test leans on the no-repeat rule of the generator. A link that may
 stay on a channel for two dwells running, or a capture shorter than about
 two dwells, would need a longer capture. A carrier that switches off for
 half a tile somewhere in the capture passes.
+
+## 2026-12-05
+
+The tile bank with the quiet test in `experiments/detection_curves.py`,
+as a "bank" column next to the fixed tile's (`detect.bank_detect`: bank
+thresholds at 1 % from the same 2000 noise captures, width gate on the
+winning tile, quiet_level at or under 0). Seed 0, 200 captures a cell,
+full centred run and `--wifi-fc-mhz 15 --wifi-db -10 -6 0`, about 37 min
+each side by side. Every other column came out exactly as on 12-02 and
+12-04. Bank thresholds run from 2.71 to 7.56 dB over the 15 tiles.
+
+Link alone, the 0.5 ms packet the fixed tile was tuned to:
+
+    link dB   masked   short   bank
+      -25     0.055    0.055   0.010
+      -22     0.695    0.695   0.590
+      -20     1.000    1.000   1.000
+
+So about half a dB lost on this packet, as tile_bank.py showed on 12-03,
+and the same 1.000 from -20 dB up.
+
+Link at -20 dB with Wi-Fi, short against bank:
+
+    Wi-Fi           centred          15 MHz off centre
+    -10 dB      0.945  0.945        1.000  0.995
+     -8 dB      0.935  0.895
+     -6 dB      0.975  0.965        0.970  0.970
+     -3 dB      0.935  0.900
+      0 dB      0.955  0.935        0.995  0.965
+
+From -15 dB link SNR up the bank is 0.990 or more in every mixed cell,
+but not always 1.000: it misses one or two strong links in 200 with
+Wi-Fi present (link at -10 dB with -6 dB Wi-Fi, 0.995 centred and 0.990
+at 15 MHz). Diagnosis on seed 1, 400 captures of the 15 MHz -6 dB case
+at link -10 dB: both misses were the width gate, a 39 x 1 winning tile
+counting 13 and 15 bins, so Wi-Fi left under the mask adding bins next
+to a packet. The quiet test rejected none of them.
+
+Wi-Fi alone: centred 0.025 at most. At 15 MHz off centre the bank lets
+through 0.120 at -10 dB, against 0.020 for the masked fixed tile. Seed 1,
+200 captures: 39 detections, winning tiles 78 x 4 and 39 x 1 (11 each),
+156 x 4 and 156 x 2 (5 each) and a few short wide ones. The part of the
+channel inside the capture is about 43 bins at around -9 dB per cell: too
+weak for the mask, and under the width gate's 3 sigma over 39 to 156
+frames, so it reads as narrow. The long and wide tiles collect enough of
+it to cross their thresholds, and the bursts come and go, so the quiet
+test passes it. The fixed 39 x 2 tile does not collect enough.
+
+Carrier alone (centred run's draws):
+
+    carrier dB   masked   short   bank
+       -27       0.120    0.055   0.225
+       -25       0.625    0.080   0.070
+       -20       1.000    0.000   0.000
+
+The bank alone detects carriers further down than the fixed tile, and
+the quiet test leaves 0.225 at -27 dB, as on 12-04.
+
+Taken together the bank does what it was for, with no packet shape or
+length set in advance, at a cost of about half a dB on the tuned packet,
+a few points at -20 dB with Wi-Fi, and the weak off-centre Wi-Fi case.
+That last one needs fixing before the bank replaces the fixed tile. A
+width count over the whole stretch the burst lasts, not only the tile's
+frames, might see the Wi-Fi bins over a lower noise spread.
