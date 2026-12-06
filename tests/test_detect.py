@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from rfdrone.detect import (
+    HANN_VAR_FACTOR,
     TILE_BANK,
     _box_mean,
     _hold,
@@ -11,6 +12,7 @@ from rfdrone.detect import (
     energy_statistic,
     occupied_bins,
     quiet_level,
+    side_tile_db,
     tile_bank_statistic,
     tile_statistic,
     wideband_cells,
@@ -413,3 +415,54 @@ def test_bank_detect_rejects_a_carrier_the_bank_alone_detects(rng, bank_thr_400)
 def test_bank_detect_rejects_wifi(rng, bank_thr_400):
     iq = _wifi_in_noise(rng, 100, 256 * 400, 1.0)
     assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) is None
+
+
+def test_hann_var_factor_matches_noise_side_bins(rng):
+    # means of 16 adjacent bins over 39 frames, as side_tile_db takes them
+    P = spectrogram(complex_noise(256 * 780, 1.0, rng), 256)
+    m = P.reshape(20, 39, 16, 16).mean(axis=(1, 3))
+    assert m.std() == pytest.approx(np.sqrt(HANN_VAR_FACTOR / (16 * 39)), rel=0.1)
+
+
+def test_side_tile_db_is_the_tile_statistic_in_most_noise(rng):
+    d = np.array([tile_statistic(x, 39, 2) - side_tile_db(x, 39, 2)
+                  for x in (complex_noise(256 * 400, 1.0, rng) for _ in range(100))])
+    assert np.mean(d < 1e-9) >= 0.9
+    assert d.max() < 0.8
+
+
+def _continuous_wifi(rng, n_frames, power, fc_hz):
+    wifi, _ = ofdm_bursts(20e6, n_frames * 256 / 20e6 + 2e-3, fc_hz, burst_s=2e-3,
+                          gap_s=1e-9, rng=rng, **WIFI_20MHZ)
+    return np.sqrt(power) * wifi[:256 * n_frames] + complex_noise(256 * n_frames, 1.0, rng)
+
+
+def test_side_tile_db_drops_a_long_tile_on_weak_wifi(rng):
+    # about 40 bins of the channel inside the capture at -9 dB per cell, on all the time, so
+    # the mask has no quiet frames to compare with
+    for _ in range(6):
+        x = _continuous_wifi(rng, 400, 0.1, 15e6)
+        assert side_tile_db(x, 156, 4, mask_wideband=True) \
+            < tile_statistic(x, 156, 4, mask_wideband=True) - 0.2
+
+
+def test_side_tile_db_does_not_wrap_round_the_band_edge(rng):
+    # a tone in the lowest bins has no side below it; the Wi-Fi in the top bins is not one
+    x = _continuous_wifi(rng, 400, 0.4, 15e6) + np.sqrt(0.05) * _tone_bursts(
+        400, [(100, 39)], f_hz=-9.95e6)
+    assert side_tile_db(x, 39, 1, mask_wideband=True) \
+        == pytest.approx(tile_statistic(x, 39, 1, mask_wideband=True))
+
+
+def test_side_tile_db_needs_room_for_the_sides(rng):
+    with pytest.raises(ValueError, match="no room"):
+        side_tile_db(complex_noise(256 * 100, 1.0, rng), 39, 2, nfft=32)
+
+
+def test_bank_detect_rejects_weak_wifi_off_centre(rng, bank_thr_400):
+    # the bank sees these 2 ms bursts, too weak for the mask, in about half the captures
+    xs = [_wifi_in_noise(rng, 256 * 100, 256 * 400, 0.15, fc_hz=15e6) for _ in range(20)]
+    seen = sum((tile_bank_statistic(x, mask_wideband=True) > bank_thr_400).any() for x in xs)
+    assert seen >= 8
+    assert sum(bank_detect(x, bank_thr_400, max_bins=12, quiet_max=0.0) is not None
+               for x in xs) <= 2

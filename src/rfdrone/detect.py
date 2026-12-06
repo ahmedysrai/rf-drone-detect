@@ -210,9 +210,10 @@ def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, 
 
     Returns the winning (n_frames, n_bins) tile, or None if nothing was detected. The
     capture is detected when some tile is over its threshold (bank_thresholds, from
-    masked noise captures), the tile with the largest margin occupies max_bins bins or
-    fewer (occupied_bins with the mask and the local floor), and its bins go quiet
-    somewhere else in the capture (quiet_level at or under quiet_max). stats, if given,
+    masked noise captures), the tile with the largest margin stays over it against the
+    bins either side (side_tile_db), occupies max_bins bins or fewer (occupied_bins with
+    the mask and the local floor), and its bins go quiet somewhere else in the capture
+    (quiet_level at or under quiet_max). stats, if given,
     is tile_bank_statistic(iq, tiles, nfft, mask_wideband=True), to save working it out
     again.
     """
@@ -221,12 +222,59 @@ def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, 
     margin = np.asarray(stats) - thresholds
     if margin.max() <= 0:
         return None
-    win = tiles[margin.argmax()]
+    i = margin.argmax()
+    win = tiles[i]
+    if side_tile_db(iq, *win, nfft=nfft, mask_wideband=True) <= thresholds[i]:
+        return None
     if occupied_bins(iq, *win, nfft=nfft, mask_wideband=True, local_floor=True) > max_bins:
         return None
     if quiet_level(iq, *win, nfft=nfft, mask_wideband=True) > quiet_max:
         return None
     return win
+
+
+# A Hann window correlates the powers of adjacent bins by 4/9 and of bins two apart by 1/36,
+# so a mean over many bins of noise has 1 + 2 (4/9 + 1/36) = 1.94 times the variance it
+# would have over independent bins.
+HANN_VAR_FACTOR = 1.94
+
+
+def side_tile_db(iq, n_frames, n_bins, guard=4, ring=16, k_sigma=2.0, nfft=256,
+                 mask_wideband=False):
+    """tile_statistic of the strongest tile, against the bins either side if they are raised.
+
+    The spectrogram is averaged over the frames of the strongest n_frames x n_bins tile.
+    Each side of the tile, past guard bins, ring bins give a mean level, and the larger of
+    the two is the side level (a side cut off by the band edge is left out). If the side
+    level is more than k_sigma noise standard deviations over the capture's floor, the
+    tile's mean is set against the side level instead of the floor, on the same scale as
+    tile_statistic, so the same threshold applies.
+
+    It is for a weak Wi-Fi channel that the mask does not flag, around -9 dB per cell. Over
+    a long or wide tile that small rise lifts the noise enough to cross a threshold, but
+    the bins either side carry it too, and against them the tile is only noise. A drone
+    packet is 2 to 3 bins wide, so its sides hold noise unless another emitter is there,
+    and a packet over weak Wi-Fi is measured against the Wi-Fi it sits on. The larger side
+    rather than the mean of both is the greatest-of rule from radar CFAR: a tile at the
+    edge of a Wi-Fi channel has Wi-Fi on one side only. The side level spreads by
+    floor * sqrt(HANN_VAR_FACTOR / (ring * n_frames)), and in noise alone the larger side
+    passes 2 sigma in about 5 % of captures. The background then rises by a few percent,
+    which costs a link only near its threshold. Floor and mask_wideband are as in
+    occupied_bins.
+    """
+    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
+    if 2 * (guard + ring) + n_bins > P.shape[1]:
+        raise ValueError(f"no room for {ring} side bins past a guard of {guard} each side")
+    f0, b0 = _peak_tile(P, n_frames, n_bins)
+    s = P[f0:f0 + n_frames].mean(axis=0)
+    floor = med / np.log(2)
+    lo, hi = b0 - guard - ring, b0 + n_bins + guard
+    sides = [s[lo:lo + ring]] if lo >= 0 else []
+    sides += [s[hi:hi + ring]] if hi + ring <= len(s) else []
+    side = max(x.mean() for x in sides)
+    sigma = floor * np.sqrt(HANN_VAR_FACTOR / (ring * n_frames))
+    background = side if side > floor + k_sigma * sigma else floor
+    return float(10 * np.log10(s[b0:b0 + n_bins].mean() / (background * np.log(2))))
 
 
 def _peak_tile(P, n_frames, n_bins):
