@@ -16,9 +16,9 @@ with its own noise-only threshold, and with the width gate's floor taken from th
 tile's own spectrum (occupied_bins local_floor). "short" is "masked" with a limit on the
 length of the burst it found (detect.burst_frames), and a last table has a carrier that
 stays on and no link, so every detection there is a false alarm too. "bank" is the
-bank of tile sizes with the mask, the width gate on the tile that won and the quiet test
-in place of the length limit (detect.bank_detect), which needs neither the packet shape
-nor its length in advance.
+bank of tile sizes with the mask, a check of the tile that won against the bins either
+side of it, the width gate on that tile and the quiet test in place of the length limit
+(detect.bank_detect), which needs neither the packet shape nor its length in advance.
 
     python experiments/detection_curves.py
     python experiments/detection_curves.py --plot figures/detection_vs_snr.png

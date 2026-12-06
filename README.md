@@ -30,7 +30,10 @@ A second detector does without the packet shape: a bank of 15 tile sizes
 (0.13 to 2 ms, 1 to 4 bins), each with its own threshold, the same mask
 and width limit, and in place of the length limit a check that the
 winning tile's bins go quiet somewhere else in the capture, which a
-hopping link does and a carrier does not.
+hopping link does and a carrier does not. When the bins either side of
+the winning tile sit clearly above the noise floor, the tile is measured
+against them instead, so Wi-Fi too weak for the mask cannot lift it over
+its threshold.
 `NOTES.md` has every step of that, with the numbers that led to it.
 
 ## Results
@@ -42,13 +45,13 @@ burst power over the noise.
 
 | case | energy detector | tile with mask and both limits | tile bank |
 |---|---|---|---|
-| link alone, -22 dB | 0.005 | 0.695 | 0.590 |
-| link alone, -20 dB | 0.010 | 1.000 | 1.000 |
+| link alone, -22 dB | 0.005 | 0.695 | 0.545 |
+| link alone, -20 dB | 0.010 | 1.000 | 0.990 |
 | link alone, -8 dB | 0.450 | 1.000 | 1.000 |
-| link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.955 | 0.935 |
-| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.995 | 0.965 |
-| Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 | 0.025 |
-| Wi-Fi alone at -10 dB, 15 MHz off centre (false alarms) | 0.015 | 0.020 | 0.120 |
+| link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.955 | 0.920 |
+| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.995 | 0.960 |
+| Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 | 0.020 |
+| Wi-Fi alone at -10 dB, 15 MHz off centre (false alarms) | 0.015 | 0.020 | 0.025 |
 | carrier alone at -20 dB (false alarms) | 0.010 | 0.000 | 0.000 |
 
 ![Detection rate against link SNR](figures/detection_vs_snr.png)
@@ -68,14 +71,16 @@ link present, the lowest rate measured with Wi-Fi from -10 to 0 dB at 0,
 changes none of these except one capture (15 MHz off centre, -6 dB Wi-Fi,
 link at -20 dB: 0.975 to 0.970).
 
-The tile bank gives up about half a dB on this packet, the one the fixed
-tile was tuned to, and up to 4 points at -20 dB link SNR with Wi-Fi
-present (lowest 0.895, centred -8 dB Wi-Fi). From -15 dB up it is 0.990
-or more. Its weak spot is Wi-Fi alone at -10 dB on a channel 15 MHz off
-centre: 0.120 false alarms, against 0.020 for the fixed tile. The part
-of that channel inside the capture is too weak for the mask and for the
-width limit, and the bank's long, wide tiles add up enough of it
-(`NOTES.md` 2026-12-05). Elsewhere its Wi-Fi-only rate is 0.035 or less.
+The tile bank gives up about 0.7 dB on this packet, the one the fixed
+tile was tuned to, and up to 5.5 points at -20 dB link SNR with Wi-Fi
+present (lowest 0.880, centred -3 dB Wi-Fi). From -15 dB up it is 0.990
+or more. With Wi-Fi alone its false alarm rate is 0.025 or less at any
+level from -20 to 10 dB, centred or 5, 10 or 15 MHz off centre. Before
+the side check, a channel 15 MHz off centre at -10 dB gave 0.120: the
+part of it inside the capture is too weak for the mask and the width
+limit, and the bank's long, wide tiles added up enough of it. The side
+check costs the bank about 0.2 dB on the link alone and 1 to 3.5 points
+at -20 dB with Wi-Fi (`NOTES.md` 2026-12-05 and 2026-12-06).
 
 A carrier that stays on anywhere in the link's channel span is detected
 in every capture from -20 dB without the length limit, and in none with
@@ -95,8 +100,8 @@ How far to trust these numbers:
   packet: a link with packets over about 1 ms, or one that stays on its
   channel for the whole dwell, would be rejected. The bank's quiet check
   passes every link from 0.125 to 2 ms that the bank detects
-  (`NOTES.md` 2026-12-04). The bank will replace the fixed tile once the
-  off-centre Wi-Fi case above is fixed.
+  (`NOTES.md` 2026-12-04). The bank still trails the fixed tile on the
+  packet the fixed tile was tuned to.
 * The quiet check leans on the simulated link never using a channel in two
   dwells running, with five dwells in a 10 ms capture.
 * The packet has no Gaussian pulse shaping, so its skirts are wider than a
@@ -112,7 +117,7 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 60 tests, a few seconds
+pytest                                    # 66 tests, a few seconds
 python experiments/detection_curves.py    # all centred tables, about 45 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
@@ -134,8 +139,8 @@ long.
 src/rfdrone/links.py     hopping control link and OFDM burst generators
 src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram
-src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length
-                         and quiet level
+src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length,
+                         quiet level and side check
 experiments/             detection_curves.py prints every table above;
                          tile_bank.py the fixed tile against the bank
 figures/                 detection_vs_snr.png, drawn by detection_curves.py --plot

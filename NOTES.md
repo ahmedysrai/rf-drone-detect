@@ -726,3 +726,76 @@ a few points at -20 dB with Wi-Fi, and the weak off-centre Wi-Fi case.
 That last one needs fixing before the bank replaces the fixed tile. A
 width count over the whole stretch the burst lasts, not only the tile's
 frames, might see the Wi-Fi bins over a lower noise spread.
+
+## 2026-12-06
+
+The weak off-centre Wi-Fi case from yesterday. Seed 1 first, 2000 noise
+captures for the bank thresholds and 200 captures of Wi-Fi alone at
+-10 dB, 15 MHz off centre: the bank let through 31 (0.155), all long or
+wide winning tiles (156 x 4, 156 x 2, 78 x 4, 78 x 2) but one 10 x 4,
+each over its threshold by 0.33 dB at most. The Wi-Fi rise in those
+bins is about 0.12 of the noise mean (-9 dB per cell), which lifts a
+tile by 0.5 dB. The bins next to the tile carry the same rise, so the
+tile looks like any other noise tile when it is set against them.
+
+First try: the tile's mean over the larger of two side means (16 bins
+each side past a 4 bin guard, over the tile's frames), against the same
+threshold. Wi-Fi alone 31 -> 1, but the link alone lost 33 of 101
+detections at -22 dB and 8 of 199 at -20 dB. The side means are noisy
+(624 cells for a 39 frame tile, about 5.6 % spread with the Hann
+correlation counted in) and taking the larger of two adds to it, which
+sinks links close to the threshold.
+
+Kept: use the side level only when it is clearly over the floor, more
+than k sigma, and the floor otherwise (`detect.side_tile_db`). In noise
+alone the larger side passes 2 sigma in about 4 % of captures (8 of 200
+in a check), so most links never see it. Ring width and k on seed 1,
+200 captures a cell:
+
+    ring  k     Wi-Fi -10 dB   Wi-Fi -10 dB   link -22   link -20
+                at 15 MHz      at 12 MHz      alone      alone
+    (bank alone)  0.135          0.115          0.485      0.995
+     16   2.0     0.010          0.020          0.470      0.985
+     16   2.5     0.025          0.040          0.475      0.990
+     32   2.0     0.025          0.010          0.475      0.990
+     32   3.0     0.065          0.025          0.480      0.995
+     48   2.5     0.075          0.015          0.485      0.995
+
+Wider rings reach past the 40 or so bins of the channel left inside the
+capture at 15 MHz, so 16 bins and 2 sigma. The Hann window's factor of
+1.94 on the variance of a mean over bins was checked on noise (a test
+holds it to 10 %).
+
+Full runs, seed 0, centred and `--wifi-fc-mhz 15 --wifi-db -10 -6 0`,
+side by side (about 45 min each). Every column other than the bank came
+out exactly as on 12-05. Bank, before and after:
+
+    case                               12-05    12-06
+    Wi-Fi alone -10 dB, 15 MHz         0.120    0.025
+    Wi-Fi alone, centred, worst        0.025    0.020
+    link alone -22 dB                  0.590    0.545
+    link alone -20 dB                  1.000    0.990
+    link -20 dB, Wi-Fi centred -10     0.945    0.935
+                               -8      0.895    0.890
+                               -6      0.965    0.940
+                               -3      0.900    0.880
+                                0      0.935    0.920
+    link -20 dB, Wi-Fi 15 MHz  -10     0.995    0.990
+                               -6      0.970    0.945
+                                0      0.965    0.960
+    carrier alone -25 dB               0.070    0.065
+
+Wi-Fi alone at 5 and 10 MHz off centre (same command, Wi-Fi-only table
+only, the runs were stopped after it): bank 0.025 at most, so 0.025 or
+less at every offset and level from -20 to 10 dB.
+
+From -15 dB link SNR up the bank is still 0.990 or more in every cell.
+One strong link was missed at 15 MHz (link 0 dB, Wi-Fi -10 dB, 0.995);
+not looked at yet.
+
+So the false alarm problem is gone, at about 0.2 dB on the link alone
+and 1 to 3.5 points at -20 dB with Wi-Fi. Part of that is expected: a
+packet sitting on weak Wi-Fi is now measured against the Wi-Fi under it
+rather than the noise floor, so the Wi-Fi no longer helps it over the
+threshold. The fixed tile is still ahead on its own packet (0.695 at
+-22 dB, lowest mixed 0.935 against 0.880).
