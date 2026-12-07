@@ -799,3 +799,51 @@ packet sitting on weak Wi-Fi is now measured against the Wi-Fi under it
 rather than the noise floor, so the Wi-Fi no longer helps it over the
 threshold. The fixed tile is still ahead on its own packet (0.695 at
 -22 dB, lowest mixed 0.935 against 0.880).
+
+## 2026-12-07
+
+The rare misses of strong links by the bank. Bank thresholds from 2000
+fresh noise captures (seeds 10 to 13), then captures of the link at
+-10 dB with -6 dB Wi-Fi 15 MHz off centre, seeds 1 to 5, 1000 in all.
+Four misses, all the width gate, all on a 39 x 1 winning tile that sat
+on the packet (peak bin 131 to 148 against a floor near 10). The tile's
+spectrum counted the packet's 4 to 6 bins plus 7 to 13 bins scattered
+over bins 163 to 253, the part of the Wi-Fi channel inside the capture,
+30 or more bins away. Those Wi-Fi cells were left by the mask and over
+39 frames a few of them pass 3 sigma. On the first of them the 39 x 2
+tile counted 4, from slightly different frames, which is why the fixed
+tile rarely shows this.
+
+The width gate is there to reject an emitter that covers the tile, so
+bins far from it say nothing about the burst found. `occupied_bins`
+now takes `span`, and `bank_detect` counts only the tile's bins and 16
+either side (1.25 MHz, the reach of side_tile_db's guard and ring). The
+floor is still the median over the whole band.
+
+Span 8, 16 or 32 against the whole band, seeds 1 to 14, 200 or 400
+captures a cell: Wi-Fi alone at -10, -5, 0 and 10 dB, centred and at
+15 MHz, gave exactly the same false alarms with every span (0.005 to
+0.035), and so did link -22 dB alone (0.52), link -20 dB with 0 dB
+Wi-Fi centred (0.96) and with -6 dB at 15 MHz (0.965). In those cases
+the mask, side check and quiet test do the rejecting, not the width.
+The four misses above came back with any span, and so did three more
+in 400 captures on seed 13. So 16.
+
+One centred miss at link -10 dB with -6 dB Wi-Fi (seed 6) is a different
+thing: no tile over its threshold at all. Every packet in that capture
+fell under a Wi-Fi burst and was masked with it, since the packet was
+about 10 dB over the Wi-Fi around it, inside the mask's 15 dB keep
+limit. Left as it is.
+
+Full runs, seed 0, centred and `--wifi-fc-mhz 15 --wifi-db -10 -6 0`.
+Every column other than the bank came out as on 12-06, and so did the
+bank's link-alone, Wi-Fi-alone and carrier numbers wherever the earlier
+entries give them. In the 15 MHz run:
+
+    case                                    12-06    12-07
+    link -20 dB, Wi-Fi -6 dB                0.945    0.950
+    link 0 dB, Wi-Fi -10 dB                 0.995    1.000
+
+so the bank is 1.000 there from -15 dB up. The centred tables did not
+move; two cells there are still 0.995 (link -15 dB with -8 and 0 dB
+Wi-Fi), not looked at yet.

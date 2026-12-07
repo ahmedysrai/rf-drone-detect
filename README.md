@@ -27,10 +27,11 @@ less, which a carrier that stays on does not. A wideband energy detector
 is kept as the baseline.
 
 A second detector does without the packet shape: a bank of 15 tile sizes
-(0.13 to 2 ms, 1 to 4 bins), each with its own threshold, the same mask
-and width limit, and in place of the length limit a check that the
-winning tile's bins go quiet somewhere else in the capture, which a
-hopping link does and a carrier does not. When the bins either side of
+(0.13 to 2 ms, 1 to 4 bins), each with its own threshold, the same mask,
+the width limit counted only within 1.25 MHz of the winning tile, and in
+place of the length limit a check that the winning tile's bins go quiet
+somewhere else in the capture, which a hopping link does and a carrier
+does not. When the bins either side of
 the winning tile sit clearly above the noise floor, the tile is measured
 against them instead, so Wi-Fi too weak for the mask cannot lift it over
 its threshold.
@@ -73,8 +74,10 @@ link at -20 dB: 0.975 to 0.970).
 
 The tile bank gives up about 0.7 dB on this packet, the one the fixed
 tile was tuned to, and up to 5.5 points at -20 dB link SNR with Wi-Fi
-present (lowest 0.880, centred -3 dB Wi-Fi). From -15 dB up it is 0.990
-or more. With Wi-Fi alone its false alarm rate is 0.025 or less at any
+present (lowest 0.880, centred -3 dB Wi-Fi). From -15 dB up it is 0.995
+or more, and 1.000 with the Wi-Fi 15 MHz off centre, now that the width
+limit leaves out Wi-Fi bins far from the packet (`NOTES.md` 2026-12-07).
+With Wi-Fi alone its false alarm rate is 0.025 or less at any
 level from -20 to 10 dB, centred or 5, 10 or 15 MHz off centre. Before
 the side check, a channel 15 MHz off centre at -10 dB gave 0.120: the
 part of it inside the capture is too weak for the mask and the width
@@ -117,7 +120,7 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 66 tests, a few seconds
+pytest                                    # 69 tests, a few seconds
 python experiments/detection_curves.py    # all centred tables, about 45 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
