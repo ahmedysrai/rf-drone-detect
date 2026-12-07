@@ -466,3 +466,29 @@ def test_bank_detect_rejects_weak_wifi_off_centre(rng, bank_thr_400):
     assert seen >= 8
     assert sum(bank_detect(x, bank_thr_400, max_bins=12, quiet_max=0.0) is not None
                for x in xs) <= 2
+
+
+def _comb(n_frames_total, first_frame, length, first_bin=90, n_tones=6):
+    """Unit tones three bins apart from first_bin bins above the centre, all switched on
+    together: a narrowband emitter about 18 bins wide."""
+    return sum(_tone_bursts(n_frames_total, [(first_frame, length)],
+                            f_hz=(first_bin + 3 * k) * 20e6 / 256) for k in range(n_tones))
+
+
+def test_span_leaves_out_an_emitter_away_from_the_tile(rng):
+    # the comb sits about 70 bins above the tone and is on in the same frames
+    iq = np.sqrt(0.1) * _tone_bursts(400, [(50, 39)]) + np.sqrt(0.02) * _comb(400, 50, 39) \
+        + complex_noise(256 * 400, 1.0, rng)
+    assert occupied_bins(iq, 39, 1) >= 18
+    assert occupied_bins(iq, 39, 1, span=16) <= 4
+
+
+def test_span_still_counts_wifi_under_the_tile(rng):
+    x = _wifi_in_noise(rng, 256 * 300, 256 * 781, 1.0)
+    assert occupied_bins(x, 39, 2, span=16) >= 30
+
+
+def test_bank_detect_keeps_a_packet_beside_another_emitter(rng, bank_thr_400):
+    iq = np.sqrt(0.1) * (_tone_bursts(400, [(50, 39)]) + _tone_bursts(400, [(250, 39)], 4.1e6)) \
+        + np.sqrt(0.02) * _comb(400, 50, 39) + complex_noise(256 * 400, 1.0, rng)
+    assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) == (39, 1)

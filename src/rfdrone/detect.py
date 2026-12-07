@@ -205,17 +205,22 @@ def bank_thresholds(noise_stats, p_fa):
     return rate(hi)[1]
 
 
-def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, stats=None):
+def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, stats=None,
+                span=16):
     """Tile bank detector with the Wi-Fi mask, the width gate and the quiet test.
 
     Returns the winning (n_frames, n_bins) tile, or None if nothing was detected. The
     capture is detected when some tile is over its threshold (bank_thresholds, from
     masked noise captures), the tile with the largest margin stays over it against the
-    bins either side (side_tile_db), occupies max_bins bins or fewer (occupied_bins with
-    the mask and the local floor), and its bins go quiet somewhere else in the capture
-    (quiet_level at or under quiet_max). stats, if given,
-    is tile_bank_statistic(iq, tiles, nfft, mask_wideband=True), to save working it out
+    bins either side (side_tile_db), occupies max_bins bins or fewer within span bins of
+    it (occupied_bins with the mask and the local floor), and its bins go quiet somewhere
+    else in the capture (quiet_level at or under quiet_max). stats, if given, is
+    tile_bank_statistic(iq, tiles, nfft, mask_wideband=True), to save working it out
     again.
+
+    span is 16 bins (1.25 MHz) each side, the reach of side_tile_db's ring and guard.
+    Over the whole band, unmasked Wi-Fi bins far from a strong packet were counted with it
+    (NOTES.md, 2026-12-07).
     """
     if stats is None:
         stats = tile_bank_statistic(iq, tiles, nfft, mask_wideband=True)
@@ -226,7 +231,8 @@ def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, 
     win = tiles[i]
     if side_tile_db(iq, *win, nfft=nfft, mask_wideband=True) <= thresholds[i]:
         return None
-    if occupied_bins(iq, *win, nfft=nfft, mask_wideband=True, local_floor=True) > max_bins:
+    if occupied_bins(iq, *win, nfft=nfft, mask_wideband=True, local_floor=True,
+                     span=span) > max_bins:
         return None
     if quiet_level(iq, *win, nfft=nfft, mask_wideband=True) > quiet_max:
         return None
@@ -286,7 +292,7 @@ def _peak_tile(P, n_frames, n_bins):
 
 
 def occupied_bins(iq, n_frames, n_bins, nfft=256, k_sigma=3.0, drop_db=20.0,
-                  mask_wideband=False, local_floor=False):
+                  mask_wideband=False, local_floor=False, span=None):
     """Number of spectrogram bins occupied during the strongest n_frames x n_bins tile.
 
     The spectrogram is averaged over the frames of the tile that tile_statistic would pick,
@@ -298,7 +304,11 @@ def occupied_bins(iq, n_frames, n_bins, nfft=256, k_sigma=3.0, drop_db=20.0,
     strong narrowband signal from counting as bandwidth.
 
     Bins are counted over the whole band, not only those next to the peak, so a second
-    emitter on the air during the same frames adds its bins to the count. mask_wideband
+    emitter on the air during the same frames adds its bins to the count. span limits the
+    count to the tile's bins and span bins either side (cut at the band edges), so an
+    emitter further off in frequency no longer counts; the floor is still taken over the
+    whole band. An emitter wide enough to cover the tile covers most of that window too,
+    so it still reads as wide. mask_wideband
     leaves out the cells flagged by wideband_cells, so a Wi-Fi burst only adds bins where
     it was too weak to be flagged. The floor estimate assumes more than half the cells hold
     only noise; a band that is busy most of the time raises it and hides the occupied bins.
@@ -311,10 +321,12 @@ def occupied_bins(iq, n_frames, n_bins, nfft=256, k_sigma=3.0, drop_db=20.0,
     frames sets the floor itself.
     """
     P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
-    f0, _ = _peak_tile(P, n_frames, n_bins)
+    f0, b0 = _peak_tile(P, n_frames, n_bins)
     s = P[f0:f0 + n_frames].mean(axis=0)
     floor = np.median(s) if local_floor else med / np.log(2)
     thr = max(floor * (1 + k_sigma / np.sqrt(n_frames)), s.max() * 10 ** (-drop_db / 10))
+    if span is not None:
+        s = s[max(b0 - span, 0):b0 + n_bins + span]
     return int(np.count_nonzero(s > thr))
 
 
