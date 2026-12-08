@@ -155,7 +155,9 @@ def local_level(P, n_frames=8, n_bins=9, busy=None, min_cells=64):
     shifts = range(-(n_bins // 2), n_bins // 2 + 1)
 
     def across(A):
-        return np.median(np.stack([np.roll(A, d, axis=1) for d in shifts]), axis=0)
+        # n_bins is odd, so the median is the middle value and a partial sort finds it
+        stack = np.stack([np.roll(A, d, axis=1) for d in shifts])
+        return np.partition(stack, n_bins // 2, axis=0)[n_bins // 2]
 
     level = np.maximum(across(before), across(after))
     if busy is None:
@@ -183,8 +185,9 @@ def _spectrogram_and_floor(iq, nfft, mask_wideband):
         return P, np.median(P)
     busy = wideband_cells(P)
     med = np.median(P[~busy])
-    floor = med / np.log(2)
-    P[busy] *= floor / np.maximum(local_level(P, busy=busy)[busy], floor)
+    if busy.any():
+        floor = med / np.log(2)
+        P[busy] *= floor / np.maximum(local_level(P, busy=busy)[busy], floor)
     return P, med
 
 
