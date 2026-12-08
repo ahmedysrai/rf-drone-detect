@@ -51,8 +51,8 @@ burst power over the noise.
 | link alone, -22 dB | 0.005 | 0.695 | 0.545 |
 | link alone, -20 dB | 0.010 | 1.000 | 0.990 |
 | link alone, -8 dB | 0.450 | 1.000 | 1.000 |
-| link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.955 | 0.920 |
-| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 0.995 | 0.960 |
+| link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.965 | 0.935 |
+| link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 1.000 | 0.975 |
 | Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 | 0.020 |
 | Wi-Fi alone at -10 dB, 15 MHz off centre (false alarms) | 0.015 | 0.020 | 0.025 |
 | carrier alone at -20 dB (false alarms) | 0.010 | 0.000 | 0.000 |
@@ -68,17 +68,19 @@ link: it fires just as often with no link at all.
 
 With Wi-Fi alone at any level from -20 to 10 dB, centred or up to 15 MHz
 off centre, the masked tile's false alarm rate is 0.030 or less. With the
-link present, the lowest rate measured with Wi-Fi from -10 to 0 dB at 0,
-5, 10 or 15 MHz off centre is 0.935 (centred -8 and -3 dB Wi-Fi, link at
--20 dB). From -15 dB link SNR up it is 0.99 or more. The length limit
-changes none of these except one capture (15 MHz off centre, -6 dB Wi-Fi,
-link at -20 dB: 0.975 to 0.970).
+link present and Wi-Fi from -10 to 0 dB, centred or 15 MHz off centre,
+the lowest rate is 0.965 (centred 0 dB Wi-Fi, link at -20 dB); it was
+0.935 before masked cells were scaled rather than blanked (`NOTES.md`
+2026-12-08). From -15 dB link SNR up it is 0.99 or more. The length limit
+changes none of these. The 5 and 10 MHz off-centre runs predate the
+scaling.
 
 The tile bank gives up about 0.7 dB on this packet, the one the fixed
-tile was tuned to, and up to 5.5 points at -20 dB link SNR with Wi-Fi
-present (lowest 0.880, centred -3 dB Wi-Fi). From -15 dB up it is 0.995
-or more, and 1.000 with the Wi-Fi 15 MHz off centre, now that the width
-limit leaves out Wi-Fi bins far from the packet (`NOTES.md` 2026-12-07).
+tile was tuned to, and up to 4 points at -20 dB link SNR with Wi-Fi
+present (lowest 0.930, centred -3 dB Wi-Fi). From -15 dB up it is 1.000
+in every cell, centred and 15 MHz off centre: the width limit leaves out
+Wi-Fi bins far from the packet (`NOTES.md` 2026-12-07), and a packet
+under a Wi-Fi burst is no longer masked with it (2026-12-08).
 With Wi-Fi alone its false alarm rate is 0.025 or less at any
 level from -20 to 10 dB, centred or 5, 10 or 15 MHz off centre. Before
 the side check, a channel 15 MHz off centre at -10 dB gave 0.120: the
@@ -122,7 +124,7 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 75 tests, a few seconds
+pytest                                    # 76 tests, a few seconds
 python experiments/detection_curves.py    # all centred tables, about 45 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min

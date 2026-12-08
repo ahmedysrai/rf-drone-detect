@@ -902,5 +902,27 @@ The 10 dB line is one capture in 600. The 1500 captures at link -15 dB
 with 0 dB Wi-Fi rerun with the new mask: 0 misses (9 before).
 
 The local level costs about 0.1 s per masked spectrogram, and the
-detection curves script works the masked spectrogram out six times per
-capture, so its Wi-Fi tables run about three times slower than before.
+detection curves script worked the masked spectrogram out six times per
+capture, so its Wi-Fi tables ran at about 1.2 s a capture, several times
+slower than before. The last masked spectrogram is now kept, keyed on a
+hash of the capture: 0.16 s a capture with Wi-Fi.
+
+Full runs, seed 0, centred and `--wifi-fc-mhz 15 --wifi-db -10 -6 0`,
+about 45 min each side by side. Link-alone and carrier tables and every
+energy, tile and narrow cell came out as before. Bank at link -20 dB,
+12-06/12-07 against now:
+
+    Wi-Fi centred   -10     0.935    0.965
+                    -8      0.890    0.945
+                    -6      0.940    0.955
+                    -3      0.880    0.930
+                     0      0.920    0.935
+    Wi-Fi 15 MHz    -10     0.990    0.990
+                    -6      0.950    0.970
+                     0      0.960    0.975
+
+The masked and short columns at -20 dB moved the same way (centred 0 dB
+0.955 to 0.965, 15 MHz 0 dB 0.995 to 1.000). The bank is 1.000 from
+-15 dB up in every mixed cell of both runs. Wi-Fi alone: bank 0.025 at
+most and masked 0.030 at most, as before. The short column now equals
+the masked one in every mixed cell. 5 and 10 MHz off centre not rerun.
