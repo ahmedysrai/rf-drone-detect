@@ -1,4 +1,6 @@
 """Link detectors. Each returns a statistic; the threshold is set by the caller."""
+import hashlib
+
 import numpy as np
 
 from rfdrone.spectro import spectrogram
@@ -169,7 +171,29 @@ def local_level(P, n_frames=8, n_bins=9, busy=None, min_cells=64):
     return level * shape
 
 
+# The last result of _spectrogram_and_floor, keyed on the capture's bytes. bank_detect and
+# the experiments ask for the masked spectrogram of one capture up to six times, and with
+# the local level it takes about 0.2 s.
+_last_spectrogram = {}
+
+
 def _spectrogram_and_floor(iq, nfft, mask_wideband):
+    """_masked_spectrogram, worked out again only when the capture or the arguments change.
+
+    The key is a hash of the capture's bytes, not the array object, so a capture changed in
+    place is worked out again. The caller gets a copy and may change it.
+    """
+    iq = np.ascontiguousarray(iq)
+    key = (hashlib.blake2b(iq.view(np.uint8)).digest(), iq.dtype.str, iq.shape, nfft,
+           mask_wideband)
+    if key not in _last_spectrogram:
+        _last_spectrogram.clear()
+        _last_spectrogram[key] = _masked_spectrogram(iq, nfft, mask_wideband)
+    P, med = _last_spectrogram[key]
+    return P.copy(), med
+
+
+def _masked_spectrogram(iq, nfft, mask_wideband):
     """Spectrogram and its median cell, with wideband cells scaled down if asked.
 
     The median is then taken over the cells left. Each flagged cell is divided by its

@@ -6,6 +6,7 @@ from rfdrone.detect import (
     TILE_BANK,
     _box_mean,
     _hold,
+    _spectrogram_and_floor,
     bank_detect,
     bank_thresholds,
     burst_frames,
@@ -543,3 +544,13 @@ def test_bank_detect_keeps_a_packet_beside_another_emitter(rng, bank_thr_400):
     iq = np.sqrt(0.1) * (_tone_bursts(400, [(50, 39)]) + _tone_bursts(400, [(250, 39)], 4.1e6)) \
         + np.sqrt(0.02) * _comb(400, 50, 39) + complex_noise(256 * 400, 1.0, rng)
     assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) == (39, 1)
+
+
+def test_spectrogram_cache_follows_the_capture_not_the_array(rng):
+    x = _wifi_in_noise(rng, 256 * 100, 256 * 400, 1.0)
+    P, _ = _spectrogram_and_floor(x, 256, True)
+    P[:] = 0
+    assert _spectrogram_and_floor(x, 256, True)[0].min() > 0
+    assert np.array_equal(_spectrogram_and_floor(x, 256, False)[0], spectrogram(x, 256))
+    x *= 2
+    assert np.allclose(_spectrogram_and_floor(x, 256, False)[0], 4 * spectrogram(x / 2, 256))
