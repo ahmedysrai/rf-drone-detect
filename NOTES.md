@@ -847,3 +847,60 @@ entries give them. In the 15 MHz run:
 so the bank is 1.000 there from -15 dB up. The centred tables did not
 move; two cells there are still 0.995 (link -15 dB with -8 and 0 dB
 Wi-Fi), not looked at yet.
+
+## 2026-12-08
+
+The two centred 0.995 cells in the bank column (link -15 dB with -8 and
+0 dB Wi-Fi). Bank thresholds from 2000 fresh noise captures, then 1500
+captures each of link -15 dB with centred Wi-Fi at -8 and 0 dB, fresh
+seeds. Misses: 1 at -8 dB, 9 at 0 dB, every one with no tile over its
+threshold. In all nine at 0 dB each of the five packets fell under a
+Wi-Fi burst and 82 to 100 % of its cells were masked. Per cell the packet
+is about 4 dB over the Wi-Fi and noise around it (link -15 dB in 2 to 3
+of 256 bins against 0 dB Wi-Fi in about 208), inside the mask's 15 dB
+keep limit, and the mask set those cells to the noise mean. The centred
+channel covers every link channel, so a capture misses whenever no packet
+finds a gap between bursts.
+
+Setting a masked cell against the level around it instead keeps that
+margin. `local_level` averages 8 frames before and 8 after each frame,
+takes the median over 9 bins of each and keeps the larger (a burst's
+first and last frames would otherwise be set against a level still half
+noise). Masked cells are divided by it and multiplied by the noise mean,
+never raised.
+
+First try failed a test: a +10 dB channel 15 MHz off centre got a 39 x 2
+masked tile of 4.64 dB, over the 4.27 dB threshold. The peak tile sat on
+bins 215 and 252, inside the channel. Averaged over the 156 frames of the
+burst, the Wi-Fi spectrum has a ripple 4 bins long, the 312.5 kHz
+subcarrier spacing, about 2.5 dB peak to trough, and the median of 9 bins
+sits in the middle, so peak bins came out 1.3 to 1.55 times the floor.
+Each bin's level is now multiplied by the median, over its masked frames,
+of its 8-frame average over the level (a bin with under 64 masked frames
+keeps its level). The same tile then gave 3.95 dB. A tone at about 4 dB
+over 0 dB Wi-Fi in its cells, all masked, gives 5.7 to 6.7 dB masked
+tile statistic on 5 seeds (old mask: under the threshold).
+
+Scaled Wi-Fi cells come out at 0.91 to 0.93 of the noise mean (Wi-Fi -5
+to 20 dB with a 0 dB link, 20 captures each), and `local_level` of noise
+at 1.06 of its mean, from the greater-of rule.
+
+Old and new mask on the same captures, 600 per case, bank_detect,
+thresholds from 2000 noise captures (unchanged to 0.01 dB):
+
+    case                                    old      new
+    link -15 dB, Wi-Fi 0 dB centred         0.995    1.000
+    link -15 dB, Wi-Fi -8 dB centred        1.000    1.000
+    link -22 dB alone                       0.503    0.503
+    link -20 dB, Wi-Fi 0 dB centred         0.905    0.925
+    link -20 dB, Wi-Fi -6 dB at 15 MHz      0.938    0.947
+    Wi-Fi alone -10/-5/0 dB centred         0.005/0.002/0.005, same
+    Wi-Fi alone 10 dB centred               0.003    0.005
+    Wi-Fi alone -10/0/10 dB at 15 MHz       0.023/0.008/0.003, same
+
+The 10 dB line is one capture in 600. The 1500 captures at link -15 dB
+with 0 dB Wi-Fi rerun with the new mask: 0 misses (9 before).
+
+The local level costs about 0.1 s per masked spectrogram, and the
+detection curves script works the masked spectrogram out six times per
+capture, so its Wi-Fi tables run about three times slower than before.

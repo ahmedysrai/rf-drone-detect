@@ -19,7 +19,9 @@ spectrogram (about 0.5 ms by 156 kHz, the size of one packet). Before that
 it masks the cells a wideband burst raised, sub-band by sub-band, so a
 Wi-Fi channel that covers only part of the capture is masked too. A
 sub-band stays masked while it stays raised, so a weak burst that only
-crosses the limit now and then is masked whole. A
+crosses the limit now and then is masked whole. Masked cells are scaled
+by the level of the cells around them, not blanked, so a packet that sits
+under a Wi-Fi burst keeps its margin over the Wi-Fi. A
 detection then has to occupy 12 bins (940 kHz) or fewer, which a Wi-Fi
 burst does not, and its energy in the patch's bins over the 256 frames
 around it has to add up to 80 frames (1 ms) of the patch's level or
@@ -120,7 +122,7 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 69 tests, a few seconds
+pytest                                    # 75 tests, a few seconds
 python experiments/detection_curves.py    # all centred tables, about 45 min
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
