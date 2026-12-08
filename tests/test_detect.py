@@ -10,6 +10,7 @@ from rfdrone.detect import (
     bank_thresholds,
     burst_frames,
     energy_statistic,
+    local_level,
     occupied_bins,
     quiet_level,
     side_tile_db,
@@ -157,6 +158,56 @@ def test_masking_drops_the_tile_statistic_of_wifi_alone(rng):
     x = _wifi_in_noise(rng, 256 * 300, 256 * 781, 1.0)
     assert tile_statistic(x, 39, 2) > 6
     assert tile_statistic(x, 39, 2, mask_wideband=True) < 4.2
+
+
+def test_local_level_of_noise_is_a_little_over_its_mean(rng):
+    # the larger of two 8-frame medians sits a few percent over the mean
+    level = local_level(spectrogram(complex_noise(256 * 400, 2.0, rng), 256))
+    assert 2.0 < level.mean() < 2.3
+
+
+def test_local_level_keeps_the_high_side_at_a_step():
+    P = np.ones((100, 32))
+    P[50:] = 4.0
+    assert local_level(P)[50] == pytest.approx(np.full(32, 4.0))
+    assert local_level(P[::-1])[49] == pytest.approx(np.full(32, 4.0))
+    assert local_level(P)[40] == pytest.approx(np.ones(32))
+
+
+def test_local_level_leaves_out_a_narrow_burst():
+    P = np.ones((100, 32))
+    P[:, 30:] = 100.0
+    P[:, :2] = 100.0
+    # four bins either side of the band edge are on: the median of nine wraps round and
+    # still holds five quiet bins
+    assert local_level(P) == pytest.approx(np.ones((100, 32)))
+
+
+def test_local_level_follows_a_ripple_in_busy_bins():
+    # every fourth bin twice as strong, as the OFDM subcarrier grid shows in the spectrogram
+    P = np.ones((200, 32))
+    P[:, ::4] = 2.0
+    assert local_level(P)[:, ::4] == pytest.approx(np.ones((200, 8)))
+    busy = np.ones(P.shape, dtype=bool)
+    assert local_level(P, busy=busy) == pytest.approx(P)
+    # too few busy frames to measure the ripple
+    busy[20:] = False
+    assert local_level(P, busy=busy)[:, ::4] == pytest.approx(np.ones((200, 8)))
+
+
+def test_local_level_needs_an_odd_number_of_bins():
+    with pytest.raises(ValueError, match="odd"):
+        local_level(np.ones((10, 16)), n_bins=8)
+
+
+def test_a_packet_over_wifi_keeps_its_margin_through_the_mask(rng):
+    # per cell the tone is about 4 dB over the Wi-Fi and noise around it, inside the mask's
+    # 15 dB keep limit, so its cells are flagged with the burst; blanking them to the noise
+    # mean left about 3.5 dB, under the 4.3 dB threshold
+    x = _wifi_in_noise(rng, 256 * 300, 256 * 781, 1.0) \
+        + np.sqrt(0.05) * _tone_bursts(781, [(340, 39)])
+    assert wideband_cells(spectrogram(x, 256))[340:379, 144:146].all()
+    assert tile_statistic(x, 39, 2, mask_wideband=True) > 5.5
 
 
 def test_wideband_cells_flags_wifi_on_most_of_the_capture(rng):

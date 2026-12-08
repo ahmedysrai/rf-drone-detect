@@ -125,20 +125,66 @@ def wideband_cells(P, sub_bands=SUB_BANDS, n_avg=32, ref_quantile=0.1, keep_db=1
     return busy & (P < near * 10 ** (keep_db / 10))
 
 
-def _spectrogram_and_floor(iq, nfft, mask_wideband):
-    """Spectrogram and its median cell, with wideband cells replaced if asked.
+def local_level(P, n_frames=8, n_bins=9, busy=None, min_cells=64):
+    """Mean power around each cell of P, from its own frames and the bins next to it.
 
-    The median is then taken over the cells left, and flagged cells are set to the noise
-    mean, median / ln 2, so a Wi-Fi burst neither raises the floor nor offers the tile
-    detector a region to pick. The mean rather than the median keeps a partly masked frame
-    from looking quieter than the noise bins next to it.
+    P is averaged over the n_frames frames up to each frame and over the n_frames from it
+    on (fewer at the capture ends), and each average is reduced to the median over n_bins
+    bins centred on the cell, wrapping at the band edges. The larger of the two is
+    returned: at the start or end of a burst one of them still holds only noise, and the
+    larger keeps the burst's first and last frames from being set against it. A packet 2
+    to 3 bins wide raises a few of the n_bins and moves the median little, so a cell of a
+    packet is set against the level of what is around it, not against itself.
+
+    The median across bins misses a ripple that the emitter puts on its own spectrum: an
+    OFDM burst in 12.8 us frames shows a pattern 4 bins long (its 312.5 kHz subcarrier
+    spacing) about 2.5 dB from peak to trough, and its peak bins stood 1.3 to 1.5 times over
+    the median (NOTES.md, 2026-12-08). So with busy, a boolean mask of the cells the
+    emitter covers, each bin's level is multiplied by the median, over its busy frames, of
+    its 8-frame average over that level. A packet holds a bin for a fraction of a burst and
+    moves the median little. A bin with fewer than min_cells busy frames keeps its level.
+    """
+    if n_bins % 2 == 0:
+        raise ValueError(f"n_bins must be odd to centre on a bin, got {n_bins}")
+    c = np.pad(np.cumsum(P, axis=0), ((1, 0), (0, 0)))
+    i = np.arange(len(P))
+    before = (c[i + 1] - c[np.maximum(i + 1 - n_frames, 0)]) / \
+        (i + 1 - np.maximum(i + 1 - n_frames, 0))[:, None]
+    hi = np.minimum(i + n_frames, len(P))
+    after = (c[hi] - c[i]) / (hi - i)[:, None]
+    shifts = range(-(n_bins // 2), n_bins // 2 + 1)
+
+    def across(A):
+        return np.median(np.stack([np.roll(A, d, axis=1) for d in shifts]), axis=0)
+
+    level = np.maximum(across(before), across(after))
+    if busy is None:
+        return level
+    ratio = np.where(busy, _moving_mean(P, n_frames) / level, np.nan)
+    enough = busy.sum(axis=0) >= min_cells
+    shape = np.ones(P.shape[1])
+    shape[enough] = np.nanmedian(ratio[:, enough], axis=0)
+    return level * shape
+
+
+def _spectrogram_and_floor(iq, nfft, mask_wideband):
+    """Spectrogram and its median cell, with wideband cells scaled down if asked.
+
+    The median is then taken over the cells left. Each flagged cell is divided by its
+    local_level and multiplied by the noise mean, median / ln 2, so a Wi-Fi burst neither
+    raises the floor nor offers the tile detector a region to pick, while a packet that
+    stands over the Wi-Fi around it keeps that margin. Setting flagged cells to the noise
+    mean, as before, lost a packet up to 15 dB over the Wi-Fi it sat in (NOTES.md,
+    2026-12-08). A local level under the noise mean is taken as the noise mean, so a
+    flagged cell is never raised.
     """
     P = spectrogram(iq, nfft)
     if not mask_wideband:
         return P, np.median(P)
     busy = wideband_cells(P)
     med = np.median(P[~busy])
-    P[busy] = med / np.log(2)
+    floor = med / np.log(2)
+    P[busy] *= floor / np.maximum(local_level(P, busy=busy)[busy], floor)
     return P, med
 
 
