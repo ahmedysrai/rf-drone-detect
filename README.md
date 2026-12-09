@@ -7,8 +7,8 @@ written yet.
 
 Every capture comes from the simulator in `src/rfdrone`: a frequency
 hopping control link (binary CPFSK packets on a 1 MHz grid, 2 ms dwell,
-0.5 ms packet), Wi-Fi style OFDM bursts with 802.11a numbers, and complex
-Gaussian receiver noise. The link parameters are my assumptions for a
+0.5 ms packet), Wi-Fi style OFDM bursts with 802.11a numbers, Bluetooth
+basic rate hopping traffic, and complex Gaussian receiver noise. The link parameters are my assumptions for a
 2.4 GHz FSK control radio, not a particular protocol. The code only
 listens; there is nothing in it that transmits.
 
@@ -56,6 +56,8 @@ burst power over the noise.
 | Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 | 0.020 |
 | Wi-Fi alone at -10 dB, 15 MHz off centre (false alarms) | 0.015 | 0.020 | 0.025 |
 | carrier alone at -20 dB (false alarms) | 0.010 | 0.000 | 0.000 |
+| Bluetooth alone at -15 dB | 0.010 | 0.985 | 0.985 |
+| Bluetooth alone at 10 dB | 0.995 | 0.340 | 0.445 |
 
 ![Detection rate against link SNR](figures/detection_vs_snr.png)
 
@@ -96,6 +98,16 @@ where 0.625 are detected without the limit. The tile bank's quiet check
 also lets none through from -20 dB, but 0.225 at -27 dB, where the bank
 picks up carriers the fixed tile does not see.
 
+Bluetooth is detected as a hopping link too, which is right for a
+detector but means a detection alone does not say "drone". With a packet
+in every 625 us slot, both tile detectors find it in 0.985 or more of
+captures at -15 and -10 dB, and about 5 dB later than the drone link at
+the floor. From 0 dB
+up the width limit turns some of it down (the bank passes 0.330 to 0.650
+at 0 to 20 dB), only because the GFSK packet is about as wide as the
+limit (`NOTES.md` 2026-12-09). Telling the two apart is the classifier's
+job, which is not written yet.
+
 How far to trust these numbers:
 
 * The 39 x 2 tile was picked by a sweep on this same link, so the detector
@@ -111,8 +123,11 @@ How far to trust these numbers:
   packet the fixed tile was tuned to.
 * The quiet check leans on the simulated link never using a channel in two
   dwells running, with five dwells in a 10 ms capture.
-* The packet has no Gaussian pulse shaping, so its skirts are wider than a
-  real GFSK radio's.
+* The drone link's packet has no Gaussian pulse shaping, so its skirts
+  are wider than a real GFSK radio's. The Bluetooth packets have it.
+* Bluetooth hops uniformly at random, not with the real hop selection
+  kernel, and does not avoid the Wi-Fi channel the way adaptive hopping
+  would.
 * Wi-Fi traffic is light: 2 ms bursts with a 5 ms mean gap, one channel.
   Busier channels, more than one network and short frames are untested. A
   weak burst under 0.8 ms has to raise its sub-band further before the
@@ -124,8 +139,8 @@ How far to trust these numbers:
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 76 tests, a few seconds
-python experiments/detection_curves.py    # all centred tables, about 45 min
+pytest                                    # 82 tests, a few seconds
+python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 ```
@@ -143,7 +158,7 @@ long.
 ## Layout
 
 ```
-src/rfdrone/links.py     hopping control link and OFDM burst generators
+src/rfdrone/links.py     hopping control link, OFDM burst and Bluetooth generators
 src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram
 src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length,

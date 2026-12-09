@@ -926,3 +926,68 @@ The masked and short columns at -20 dB moved the same way (centred 0 dB
 -15 dB up in every mixed cell of both runs. Wi-Fi alone: bank 0.025 at
 most and masked 0.030 at most, as before. The short column now equals
 the masked one in every mixed cell. 5 and 10 MHz off centre not rerun.
+
+## 2026-12-09
+
+Bluetooth basic rate as a second hopping emitter, the first one the
+detectors should find and a classifier later has to turn down.
+`bluetooth_br` in links.py: GFSK at 1 Msym/s, BT 0.5, modulation index
+0.32 (160 kHz deviation), one hop per 625 us slot over all 79 channels,
+366 us packets. Numbers from bluetooth.com "Bluetooth Technology
+Overview" (79 channels, 1 MHz) and sharetechnote "Bluetooth Frame
+Structure" (BT, index 0.28 to 0.35, slot and packet lengths). The hop
+choice is uniform per slot, not the real hop selection kernel, and there
+is no adaptive hopping. With the capture tuned to 2441 MHz, 19 channels
+fit, so a busy link (a packet in every slot) puts about 3.8 packets of
+0.37 ms into a 10 ms capture. The drone link puts 5 of 0.5 ms. In 200 ms
+the generator's packets keep 99.5 % of their power within 0.5 MHz of the
+channel centre, and the frequency moves at most 24 kHz between samples
+(unshaped FSK would jump 320 kHz).
+
+Trial, seed 1, 100 captures a level, bank thresholds from 600 noise
+captures: the bank detects it in 0.98 to 0.99 of captures at -15 and
+-10 dB, mostly with 20 frame tiles (0.26 ms, the bank's nearest to a
+0.37 ms packet), and only 0.27 to 0.46 at 0 and 10 dB. With a packet in
+one slot in four, 0.57 to 0.61 at -15 and -10 dB.
+
+Which gate turns it down, seed 2, 60 captures a level, bank thresholds
+from 400 noise captures:
+
+    level   none  width  pass   width bins (min-max)
+    -15 dB     2      0    58      3-8
+    -10 dB     0      0    60      4-11
+      0 dB     0     40    20     11-16
+     10 dB     1     39    20      9-14
+     20 dB     1     18    41     11-13
+
+The side check and the quiet test never fired. The drone link at the same
+levels passed all 60 every time with 3 to 8 bins. So the width limit
+turns down strong Bluetooth, but only because 12 bins (940 kHz) is close
+to the GFSK packet's width: from 0 dB up its skirts clear the floor by
+3 sigma across about 1 MHz, and at 20 dB the 20 dB-below-peak cut in
+`occupied_bins` brings the count back to 11-13 bins, right on the limit.
+That fits a spec limit of 1 MHz for the 20 dB bandwidth, but it is not a
+feature to rely on. The 1 or 2 "none" captures a level hold no packet in
+the capture at all: with 16 slots a capture and 19 of 79 channels inside,
+that happens in (60/79)^16, about 1.2 % of captures.
+
+Full run, seed 0, last table of detection_curves.py (every older table
+came out the same as on 12-08, number for number):
+
+    snr_db  energy  tile   narrow  masked  short  bank
+     -25    0.015  0.035  0.035   0.035   0.035  0.020
+     -20    0.015  0.280  0.280   0.280   0.280  0.250
+     -15    0.010  0.985  0.985   0.985   0.985  0.985
+     -10    0.125  1.000  1.000   0.995   0.995  1.000
+       0    0.980  0.980  0.175   0.145   0.145  0.330
+      10    0.995  0.995  0.130   0.340   0.340  0.445
+      20    0.995  0.995  0.365   0.615   0.615  0.650
+
+So none of the detectors tells Bluetooth from the drone link. Near the
+floor it is detected about 5 dB later than the link (0.25 at -20 dB
+against 0.99), from fewer, shorter packets. That is what the classifier
+step is for. Features the two differ in here: width at a fixed level
+under the peak (about 13 bins against 5), packet length (0.37 against
+0.5 ms) and hop timing (a 625 us grid against 2 ms). The last two are
+assumptions of the simulated drone link, so a classifier should be
+tested on links that move them.
