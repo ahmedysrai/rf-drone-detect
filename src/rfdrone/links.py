@@ -105,3 +105,70 @@ def ofdm_bursts(fs_hz, duration_s, fc_hz, subcarrier_hz, n_used, cp_s, burst_s, 
         bursts.append((start, stop))
         start = stop + round(rng.exponential(gap_s) * fs_hz)
     return iq, np.array(bursts, dtype=int).reshape(-1, 2)
+
+
+# Bluetooth BR/EDR basic rate: 79 channels 1 MHz apart from 2402 to 2480 MHz, GFSK at
+# 1 Msym/s with BT = 0.5 and modulation index 0.28 to 0.35, 625 us slots, and a one-slot
+# packet of at most 366 us. Channel plan from bluetooth.com "Bluetooth Technology Overview";
+# GFSK, slot and packet numbers from sharetechnote "Bluetooth Frame Structure".
+BT_CHANNELS_HZ = 2402e6 + 1e6 * np.arange(79)
+BT_BR = {"sym_rate_hz": 1e6, "mod_index": 0.32, "bt": 0.5, "slot_s": 625e-6,
+         "packet_s": 366e-6}
+
+
+def _gaussian_pulse(fs_hz, sym_rate_hz, bt):
+    """Gaussian filter taps for GFSK, summing to 1, over two symbols each side.
+
+    The 3 dB bandwidth is bt * sym_rate_hz, so the impulse response has standard deviation
+    sqrt(ln 2) / (2 pi B) seconds.
+    """
+    sigma = np.sqrt(np.log(2)) / (2 * np.pi * bt * sym_rate_hz) * fs_hz
+    half = int(np.ceil(2 * fs_hz / sym_rate_hz))
+    g = np.exp(-0.5 * (np.arange(-half, half + 1) / sigma) ** 2)
+    return g / g.sum()
+
+
+def bluetooth_br(fs_hz, duration_s, channels_hz, slot_use, sym_rate_hz, mod_index, bt,
+                 slot_s, packet_s, rng=None):
+    """Bluetooth basic rate traffic as seen by a capture narrower than the 79 MHz band.
+
+    channels_hz are the channel centres as offsets from the capture centre, normally
+    BT_CHANNELS_HZ minus the capture's tuning. Every slot picks a channel uniformly from
+    all of them (a stand-in for the hop selection kernel, so a channel can repeat and no
+    adaptive hopping leaves Wi-Fi alone) and holds a packet with probability slot_use.
+    A packet whose 1 MHz channel does not lie wholly inside the capture is left out, as an
+    ideal front-end filter would do. Packets are GFSK with random bits and unit power,
+    starting at the slot boundary.
+
+    Returns (iq, hops) like fhss_control: hops is [start_sample, channel_hz] for every
+    packet inside the capture.
+    """
+    channels_hz = np.asarray(channels_hz, dtype=float)
+    if packet_s > slot_s:
+        raise ValueError(f"packet {packet_s:g} s longer than slot {slot_s:g} s")
+    if not 0 <= slot_use <= 1:
+        raise ValueError(f"slot_use {slot_use:g} is not a probability")
+
+    rng = np.random.default_rng(rng)
+    n = round(duration_s * fs_hz)
+    n_slot = round(slot_s * fs_hz)
+    n_pkt = round(packet_s * fs_hz)
+    dev_hz = mod_index * sym_rate_hz / 2
+    g = _gaussian_pulse(fs_hz, sym_rate_hz, bt)
+    iq = np.zeros(n, dtype=complex)
+    hops = []
+    for start in range(0, n, n_slot):
+        ch = rng.choice(channels_hz)
+        if rng.random() >= slot_use or abs(ch) + 0.5e6 > fs_hz / 2:
+            continue
+        m = min(n_pkt, n - start)
+        k = np.arange(m)
+        sym_idx = (k * sym_rate_hz / fs_hz).astype(int)
+        bits = rng.integers(0, 2, size=sym_idx[-1] + 1) * 2 - 1
+        # Gaussian-filtered NRZ frequency; "same" keeps the packet's length, so the first
+        # and last symbols ramp in from zero deviation
+        f_inst = ch + dev_hz * np.convolve(bits[sym_idx], g, mode="same")
+        phase = 2 * np.pi * np.cumsum(f_inst) / fs_hz + rng.uniform(0, 2 * np.pi)
+        iq[start:start + m] = np.exp(1j * phase)
+        hops.append((start, ch))
+    return iq, np.array(hops).reshape(-1, 2)
