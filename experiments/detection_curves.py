@@ -15,7 +15,9 @@ the same after leaving out the cells a wideband burst raised (detect.wideband_ce
 with its own noise-only threshold, and with the width gate's floor taken from the peak
 tile's own spectrum (occupied_bins local_floor). "short" is "masked" with a limit on the
 length of the burst it found (detect.burst_frames), and a last table has a carrier that
-stays on and no link, so every detection there is a false alarm too. "bank" is the
+stays on and no link, so every detection there is a false alarm too. The very last table
+has Bluetooth basic rate traffic and no link: a hopping emitter that is not a drone, which
+these detectors are expected to find and a classifier will have to turn down. "bank" is the
 bank of tile sizes with the mask, a check of the tile that won against the bins either
 side of it, the width gate on that tile and the quiet test in place of the length limit
 (detect.bank_detect), which needs neither the packet shape nor its length in advance.
@@ -40,7 +42,14 @@ from rfdrone.detect import (
     tile_bank_statistic,
     tile_statistic,
 )
-from rfdrone.links import WIFI_20MHZ, fhss_control, ofdm_bursts
+from rfdrone.links import (
+    BT_BR,
+    BT_CHANNELS_HZ,
+    WIFI_20MHZ,
+    bluetooth_br,
+    fhss_control,
+    ofdm_bursts,
+)
 from rfdrone.noise import complex_noise
 
 FS_HZ = 20e6
@@ -67,6 +76,9 @@ MAX_FRAMES = 80
 # most on packets of 0.125 to 2 ms (2 ms at -20 dB), and a carrier detected at -25 dB was
 # over 0 in 0.95 of captures (NOTES.md, 2026-12-04).
 QUIET_MAX = 0.0
+# Bluetooth with the capture tuned to 2441 MHz, so 19 of its 79 channels fit, and a packet
+# in every slot: a busy link, an assumption standing in for audio or file transfer.
+BT = {**BT_BR, "channels_hz": BT_CHANNELS_HZ - 2441e6, "slot_use": 1.0}
 
 
 def main():
@@ -152,6 +164,11 @@ def main():
         phase = 2 * np.pi * (f_hz * np.arange(n) / FS_HZ + rng.uniform())
         return 10 ** (snr_db / 20) * np.exp(1j * phase) + complex_noise(n, 1.0, rng)
 
+    # SNR is packet power over noise power in the whole capture, as for the link
+    def bluetooth_only(snr_db):
+        iq, _ = bluetooth_br(FS_HZ, DURATION_S, rng=rng, **BT)
+        return iq + complex_noise(n, 10 ** (-snr_db / 10), rng)
+
     # Wi-Fi bursts at a fixed level over the noise under the link; SNR is the link's, as in
     # the first table
     def link_and_wifi(wifi_db):
@@ -171,6 +188,7 @@ def main():
         mixed[wifi_db] = table(f"FHSS link with {wifi_db} dB Wi-Fi", [-20, -15, -10, -5, 0, 10],
                                link_and_wifi(wifi_db))
     table("Carrier only, no link", [-30, -27, -25, -20, -10, 0, 10], carrier_only)
+    table("Bluetooth only, no link", [-25, -20, -15, -10, 0, 10, 20], bluetooth_only)
     if args.plot:
         wifi_db = max(args.wifi_db)
         where = "centred" if args.wifi_fc_mhz == 0 else f"{args.wifi_fc_mhz:g} MHz off centre"
