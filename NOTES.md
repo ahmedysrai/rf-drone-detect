@@ -991,3 +991,64 @@ under the peak (about 13 bins against 5), packet length (0.37 against
 0.5 ms) and hop timing (a 625 us grid against 2 ms). The last two are
 assumptions of the simulated drone link, so a classifier should be
 tested on links that move them.
+
+## 2026-12-10
+
+First classification feature: `core_fraction` in features.py, the share
+of the detected emitter's excess power within one bin of its peak bin,
+out of the excess within 8 bins (1.33 MHz across), over the frames of
+the tile bank_detect picked. I first tried the width read off at 6 and
+10 dB under the peak bin (seed 1, 60 captures a level). The link came
+out 3 bins at both, Bluetooth 4 at 6 dB and 6 at 10 dB, with the 5th to
+95th percentiles touching at 4 bins: at 10 dB down the crossing is
+already in the noise near the threshold. A ratio of sums uses every
+bin's power, so it was tried next (seed 1, 40 captures a level) and kept.
+
+`experiments/link_features.py`, seed 0, bank thresholds from 1000 noise
+captures, 100 captures a row, 5th / 50th / 95th percentile over the
+captures the bank detected (it found all 100 of every drone link row):
+
+    emitter          snr_db  found  core fraction       burst frames
+    link               -15    100   0.82  0.94  1.11     34   38   44
+    link               -10    100   0.89  0.93  0.98     37   39   41
+    link                 0    100   0.92  0.94  0.95     39   39   39
+    packet 0.25 ms     -15    100   0.77  0.93  1.11     13   20   24
+    packet 0.25 ms       0    100   0.90  0.93  0.95     20   20   20
+    packet 1 ms          0    100   0.93  0.94  0.94     78   78   78
+    dwell 4 ms           0    100   0.92  0.94  0.94    156  156  156
+    500 kbaud          -15    100   0.67  0.78  0.92     31   38   47
+    500 kbaud          -10    100   0.71  0.78  0.83     37   39   41
+    500 kbaud            0    100   0.74  0.77  0.80     39   39   39
+    100 kbaud          -10    100   0.95  0.99  1.03     38   39   40
+    100 kbaud            0    100   0.98  0.99  1.00     39   39   39
+    Bluetooth          -15     98   0.57  0.69  0.88     16   25   45
+    Bluetooth          -10     97   0.63  0.71  0.81     22   25   41
+    Bluetooth            0     25   0.65  0.72  0.85     24   26   27
+    Bluetooth           20     69   0.66  0.71  0.75     24   27   38
+
+(the script prints every link at -15, -10, 0 and 20 dB; the rows left
+out here are within 0.02 of the 0 dB row at 20 dB, and between the -15
+and 0 dB rows at -10 dB.) Bluetooth's "found" is the bank's own rate: the width limit
+turns most of it down at 0 dB (2026-12-09), so those 25 are the ones
+that looked narrowest.
+
+What it shows:
+
+* The core fraction measures the symbol rate, not whether the emitter is
+  a drone. Packet length and dwell leave it at 0.93 to 0.94; 100 kbaud
+  goes to 0.99, 500 kbaud down to 0.77, next to Bluetooth's 0.71 at
+  1 Msym/s. A cut at 0.85 separates the 100 and 250 kbaud links from
+  Bluetooth from -10 dB up in this run (link 5th percentile 0.87, the
+  Bluetooth 95th 0.85), but a 500 kbaud drone link would be called
+  Bluetooth.
+* Packet length is the same story: Bluetooth's 366 us packet reads 25
+  to 27 frames, between the 0.25 ms link (20) and the 0.5 ms one (39).
+* At -15 dB the core fraction spreads to 0.77 to 1.11 for the link and
+  0.57 to 0.88 for Bluetooth, so near the floor it can only lean one way.
+
+So neither feature separates "drone" from "Bluetooth" on its own once
+the link's parameters are allowed to move, which is the point of
+running the variants. What Bluetooth has that a drone control link need
+not is its timing: a hop every 625 us slot, packets starting on slot
+boundaries. That is the next feature to measure, with the same
+variants, before any classifier is put together.
