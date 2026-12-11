@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from rfdrone.features import core_fraction
+from rfdrone.features import core_fraction, slot_lock
 from rfdrone.links import BT_BR, bluetooth_br, fhss_control
 from rfdrone.noise import complex_noise
 
@@ -75,3 +75,88 @@ def test_bluetooth_is_wider_than_the_control_link(rng):
 def test_rejects_a_core_as_wide_as_the_window():
     with pytest.raises(ValueError):
         core_fraction(np.zeros(N, dtype=complex), 39, 2, core=8, half=8)
+
+
+SLOT_S = 625e-6
+LINK = {"channels_hz": np.arange(-8, 9) * 1e6, "packet_s": 0.5e-3, "sym_rate_hz": 250e3,
+        "dev_hz": 50e3}
+
+
+def bursts(starts, f_hz=2.5e6, length=7_000, noise=1e-2, rng=None):
+    x = complex_noise(N, noise, rng)
+    for s in starts:
+        x += tone(f_hz, s, s + length)
+    return x
+
+
+def test_bursts_on_the_slot_grid_lock(rng):
+    # starts 1, 2, 4 and 7 slots in (12_500 samples a slot), same channel, gaps between
+    x = bursts([12_500, 25_000, 50_000, 87_500], length=4_000, rng=rng)
+    lock, n = slot_lock(x, 10, 2, SLOT_S, FS_HZ)
+    assert n == 4
+    assert lock > 0.99
+
+
+def test_bursts_off_the_grid_do_not(rng):
+    # quarter slots apart: phases 0, 90, 180 and 270 degrees cancel
+    x = bursts([12_500, 28_125, 43_750, 59_375], length=2_000, rng=rng)
+    lock, n = slot_lock(x, 10, 2, SLOT_S, FS_HZ)
+    assert n == 4
+    assert lock < 0.05
+
+
+def test_burst_cut_by_the_capture_start_is_left_out(rng):
+    # the first burst starts before the capture, so its start says nothing about the grid
+    x = bursts([0, 12_500 + 3_000, 37_500 + 3_000, 62_500 + 3_000], rng=rng)
+    lock, n = slot_lock(x, 39, 2, SLOT_S, FS_HZ)
+    assert n == 3
+    assert lock > 0.99
+
+
+def test_bursts_in_different_channels_count_once_each(rng):
+    # one burst on a channel 2 bins wide is one patch however many tiles it lights
+    x = complex_noise(N, 1e-2, rng)
+    for s, f in [(12_500, -3e6), (25_000, 1e6), (37_500, 4e6)]:
+        x += tone(f + 39.0625e3, s, s + 7_000)
+    lock, n = slot_lock(x, 39, 2, SLOT_S, FS_HZ)
+    assert n == 3
+    assert lock > 0.99
+
+
+def test_bluetooth_locks_and_the_drone_link_does_not(rng):
+    bt = bluetooth_br(FS_HZ, 10e-3, np.arange(-9, 10) * 1e6, 1.0, rng=rng, **BT_BR)[0]
+    lock_bt, n_bt = slot_lock(bt + complex_noise(N, 1.0, rng), 20, 2, SLOT_S, FS_HZ)
+    # a 2 ms dwell is 3.2 slots, so the four starts after the first sit 0.2 slot apart
+    link = fhss_control(FS_HZ, 10e-3, dwell_s=2e-3, rng=rng, **LINK)[0]
+    lock_link, n_link = slot_lock(link + complex_noise(N, 1.0, rng), 39, 2, SLOT_S, FS_HZ)
+    assert n_bt >= 10 and lock_bt > 0.95
+    assert n_link == 4 and lock_link < 0.35
+
+
+def test_dwell_of_whole_slots_locks_too(rng):
+    # 2.5 ms is 4 slots: the feature sees the grid, not which protocol made it
+    link = fhss_control(FS_HZ, 10e-3, dwell_s=2.5e-3, rng=rng, **LINK)[0]
+    lock, n = slot_lock(link + complex_noise(N, 1.0, rng), 39, 2, SLOT_S, FS_HZ)
+    assert n == 3 and lock > 0.95
+
+
+def test_one_start_gives_nan(rng):
+    lock, n = slot_lock(bursts([30_000], rng=rng), 39, 2, SLOT_S, FS_HZ)
+    assert n == 1 and np.isnan(lock)
+
+
+def test_slot_must_be_positive(rng):
+    with pytest.raises(ValueError):
+        slot_lock(complex_noise(N, 1.0, rng), 39, 2, 0.0, FS_HZ)
+
+
+def test_short_runs_near_the_threshold_are_dropped():
+    # five bursts about 4 dB over the noise in their bin, tile 10 x 1: noise lifts tiles
+    # around the threshold for a frame or two and would add starts. Mean count over these
+    # ten seeds is 6.8 with the quarter-tile minimum run and 11.9 without it
+    counts = []
+    for seed in range(10):
+        x = bursts([12_500, 37_500, 62_500, 87_500, 112_500], length=4_000, noise=100.0,
+                   rng=np.random.default_rng(seed))
+        counts.append(slot_lock(x, 10, 1, SLOT_S, FS_HZ)[1])
+    assert np.mean(counts) < 9
