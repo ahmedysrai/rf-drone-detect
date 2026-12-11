@@ -1052,3 +1052,69 @@ running the variants. What Bluetooth has that a drone control link need
 not is its timing: a hop every 625 us slot, packets starting on slot
 boundaries. That is the next feature to measure, with the same
 variants, before any classifier is put together.
+
+## 2026-12-11
+
+Slot lock: do burst starts sit on Bluetooth's 625 us slot grid?
+
+`slot_lock` (features.py) finds every burst in the capture with the
+tile size bank_detect picked, reads each start at half the burst's own
+level, turns the start time into a phase over one 625 us slot and
+returns the length of the mean phase vector: near 1 when every start is
+on the grid, 0.25 for the simulated link (2 ms dwell is 3.2 slots, so
+the four starts after the first land 0.2 slot apart and cancel to a
+quarter). The first version read every start at half the strongest
+burst's level; a link packet falling between two bins peaks lower and
+crossed late, which put the 0 dB link at 0.375 instead of 0.25 in the
+test. Reading each at its own half level fixed it.
+
+`python experiments/link_features.py`, seed 0, 1000 noise captures,
+100 per row, slot lock 5th / 50th / 95th percentile, then starts used
+(a capture with fewer than two starts counts as 0):
+
+    emitter          snr_db   slot lock           starts
+    link                -15   0.12  0.26  0.45    4  4  4
+    link                  0   0.16  0.23  0.33    4  4  4
+    packet 0.25 ms      -15   0.11  0.28  0.51    3  4  4
+    packet 1 ms         -15   0.09  0.31  0.52    4  4  4
+    dwell 4 ms          -15   0.04  0.40  0.90    2  2  2
+    dwell 4 ms            0   0.02  0.28  0.52    2  2  2
+    dwell 2.5 ms        -15   0.90  0.98  1.00    3  3  3
+    dwell 2.5 ms          0   0.98  1.00  1.00    3  3  3
+    500 kbaud           -15   0.08  0.29  0.51    3  4  4
+    100 kbaud           -15   0.08  0.28  0.41    4  4  4
+    Bluetooth           -15   0.00  0.95  1.00    1  3  6
+    Bluetooth           -10   0.00  0.98  1.00    1  4  6
+    Bluetooth            0    0.00  0.99  1.00    1  3  6
+    Bluetooth           20    0.00  0.99  1.00    1  3  6
+
+(rows left out sit between the ones shown. The core fraction and burst
+length columns repeat 2026-12-10 exactly up to "dwell 4 ms"; the new
+2.5 ms variant runs next and takes random draws, so the rows after it
+are new samples. They agree within 0.03 and 3 frames, except Bluetooth
+at 0 dB, where the bank found 30 captures instead of 25 and the core
+fraction's 95th percentile moved from 0.85 to 0.77.)
+
+What it shows:
+
+* Unlike core fraction and burst length, slot lock does not move with
+  the link's symbol rate or packet length: every 2 ms dwell variant,
+  500 kbaud included, has a median of 0.23 to 0.31 and a 95th
+  percentile of 0.52 at most, while Bluetooth's median is 0.95 and up.
+  So it separates the 500 kbaud link that core fraction called
+  Bluetooth.
+* It measures the grid, not the protocol, as expected: a 2.5 ms dwell
+  is 4 slots and reads 0.98 to 1.00, like Bluetooth. Core fraction
+  still tells that one apart (0.93 against 0.70), so the two features
+  together cover each other's gaps in this set of variants.
+* The weak point is the number of starts. A 10 ms capture at 20 MHz
+  sees about 4 Bluetooth packets (19 of the 79 channels fall inside),
+  and at least 5 % of captures have one start or none, so no lock at
+  all. Two starts give a lock of |cos(half the phase gap)|, which is
+  why the 4 ms dwell (two starts) spreads up to 0.90 at -15 dB. Longer
+  captures would give more starts; the length is the same 10 ms as the
+  detection tables for now.
+
+Next: put a classifier together on core fraction and slot lock (with
+the start count deciding when slot lock is used), and run it on the
+same variants with a held-out set of link parameters.
