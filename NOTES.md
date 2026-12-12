@@ -1118,3 +1118,78 @@ What it shows:
 Next: put a classifier together on core fraction and slot lock (with
 the start count deciding when slot lock is used), and run it on the
 same variants with a held-out set of link parameters.
+
+## 2026-12-12
+
+First classifier, `classify_emitter` in src/rfdrone/classify.py: an
+emitter bank_detect found is Bluetooth only when its core fraction is
+under 0.85 and its burst starts lock to the 625 us slot grid at 0.7 or
+more. With under three starts the lock is left out and core fraction
+decides alone. Both cuts were read off the 2026-12-10 and 2026-12-11
+tables, so the link variants there are the tuning set. Before running
+anything I added five held-out link variants and two lighter Bluetooth
+loads, and one variant picked to break the rule: 400 kbaud (about as
+wide as Bluetooth) with a 1.25 ms dwell (2 slots, so on the grid).
+
+`python experiments/classify_links.py`, seed 0, 1000 noise captures,
+100 per row, captures found by bank_detect and then classified as link
+or Bluetooth (rows left out are 100 found, all correct):
+
+    emitter             set        snr_db  found  link   BT
+    packet 1 ms         tuned         -15    100    99    1
+    dwell 4 ms          tuned         -15    100    92    8
+    dwell 2.5 ms        tuned         -15    100    91    9
+    dwell 2.5 ms        tuned         -10    100    96    4
+    500 kbaud           tuned           0     99    99    0
+    300 kbaud, 3 ms     held out      -15    100    98    2
+    dwell 5 ms          held out      -15    100    91    9
+    400 kbaud, 1.25 ms  held out      -15    100    49   51
+    400 kbaud, 1.25 ms  held out      -10    100    34   66
+    400 kbaud, 1.25 ms  held out        0    100    11   89
+    400 kbaud, 1.25 ms  held out       20    100    14   86
+    Bluetooth           tuned         -15     99    10   89
+    Bluetooth           tuned         -10     99     3   96
+    Bluetooth           tuned           0     24     0   24
+    Bluetooth           tuned          20     71     0   71
+    BT 60 % slots       held out      -15     94     6   88
+    BT 60 % slots       held out      -10     98     1   97
+    BT 60 % slots       held out        0     33     3   30
+    BT 60 % slots       held out       20     67     0   67
+    BT 30 % slots       held out      -15     79     8   71
+    BT 30 % slots       held out      -10     71     2   69
+    BT 30 % slots       held out        0     15     0   15
+    BT 30 % slots       held out       20     46     1   45
+    noise only                                 4     3    1
+
+Held out with no misreads at any SNR: 200 kbaud with a 1.5 ms dwell and
+0.3 ms packet, and the link on a 2 MHz grid. 300 kbaud with a 3 ms dwell
+misreads 2 at -15 dB and none above.
+
+What it shows:
+
+* Every link other than the 400 kbaud one is called a link in 91 % or
+  more of detected captures at -15 dB and 96 % or more from -10 dB up,
+  held out or not. The -15 dB misreads are where one feature has to
+  carry it: dwell 4 ms and 5 ms give two starts in 10 ms, so core
+  fraction decides alone and is noisy that close to the floor (its 5th
+  percentile at -15 dB was near 0.85 on 2026-12-10); dwell 2.5 ms locks
+  to the grid, so core fraction is again all that stands between it
+  and Bluetooth.
+* Bluetooth is called Bluetooth in about 90 % of detected captures at
+  -15 dB and 97 % or more from -10 dB, including 30 % slot use, where
+  more captures have under three starts. The 0 and 20 dB rows are small
+  because the width limit turns Bluetooth down there (2026-12-09); every
+  one that gets through is classified right but four.
+* The 400 kbaud, 1.25 ms link is called Bluetooth in half to nearly all
+  captures, as expected: it is as wide as Bluetooth and starts on the
+  slot grid, so both features say Bluetooth. With these two features,
+  nothing tells such a link apart from Bluetooth. What still differs is
+  the channel set (1 MHz Bluetooth channels at 2402 + k MHz against the
+  link's own grid), the packet length (366 us at most for a one-slot
+  Bluetooth packet) and the modulation index, so a channel-offset or
+  packet-length feature is the next thing to try on this case.
+* Noise-only false detections (4 of 100) go to both classes; the
+  classifier has no "nothing" answer of its own and relies on the
+  detector for that.
+
+The cuts were not refit on anything here.
