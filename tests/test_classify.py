@@ -1,0 +1,66 @@
+import numpy as np
+import pytest
+
+from rfdrone.classify import BLUETOOTH, LINK, classify_emitter
+from rfdrone.features import slot_lock
+from rfdrone.links import BT_BR, BT_CHANNELS_HZ, bluetooth_br, fhss_control
+from rfdrone.noise import complex_noise
+
+FS_HZ = 20e6
+DURATION_S = 10e-3
+N = 200_000
+# the drone link of experiments/detection_curves.py
+LINK_KW = {"channels_hz": np.arange(-8, 9) * 1e6, "dwell_s": 2e-3, "packet_s": 0.5e-3,
+           "sym_rate_hz": 250e3, "dev_hz": 50e3}
+BT_KW = {**BT_BR, "channels_hz": BT_CHANNELS_HZ - 2441e6, "slot_use": 1.0}
+
+
+@pytest.fixture
+def rng():
+    return np.random.default_rng(3)
+
+
+def link(rng, **kw):
+    return fhss_control(FS_HZ, DURATION_S, rng=rng, **{**LINK_KW, **kw})[0] \
+        + complex_noise(N, 0.1, rng)
+
+
+def bluetooth(rng):
+    # draw until the capture holds at least four packets, so slot lock has starts to use
+    while True:
+        x, hops = bluetooth_br(FS_HZ, DURATION_S, rng=rng, **BT_KW)
+        if len(hops) >= 4:
+            return x + complex_noise(N, 0.1, rng)
+
+
+def test_narrow_link_is_a_link(rng):
+    assert classify_emitter(link(rng), 39, 2, FS_HZ) == LINK
+
+
+def test_bluetooth_is_bluetooth(rng):
+    assert classify_emitter(bluetooth(rng), 20, 4, FS_HZ) == BLUETOOTH
+
+
+def test_wide_link_off_the_grid_is_a_link(rng):
+    # core fraction alone calls a 500 kbaud link Bluetooth (about 0.77)
+    x = link(rng, sym_rate_hz=500e3, dev_hz=100e3)
+    assert classify_emitter(x, 39, 2, FS_HZ, lock_cut=1.0) == LINK
+    assert classify_emitter(x, 39, 2, FS_HZ) == LINK
+
+
+def test_link_on_the_grid_is_still_a_link(rng):
+    # a 2.5 ms dwell is 4 slots, so it locks like Bluetooth; core fraction keeps it a link
+    x = link(rng, dwell_s=2.5e-3)
+    assert slot_lock(x, 39, 2, BT_BR["slot_s"], FS_HZ)[0] > 0.9
+    assert classify_emitter(x, 39, 2, FS_HZ) == LINK
+
+
+def test_too_few_starts_leaves_it_to_core_fraction(rng):
+    x = link(rng, sym_rate_hz=500e3, dev_hz=100e3)
+    assert classify_emitter(x, 39, 2, FS_HZ, min_starts=99) == BLUETOOTH
+    assert classify_emitter(link(rng), 39, 2, FS_HZ, min_starts=99) == LINK
+
+
+def test_lock_cut_must_be_a_vector_length(rng):
+    with pytest.raises(ValueError):
+        classify_emitter(link(rng), 39, 2, FS_HZ, lock_cut=0.0)
