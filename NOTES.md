@@ -1128,8 +1128,8 @@ more. With under three starts the lock is left out and core fraction
 decides alone. Both cuts were read off the 2026-12-10 and 2026-12-11
 tables, so the link variants there are the tuning set. Before running
 anything I added five held-out link variants and two lighter Bluetooth
-loads, and one variant picked to break the rule: 400 kbaud (about as
-wide as Bluetooth) with a 1.25 ms dwell (2 slots, so on the grid).
+loads. One of the five was picked to break the rule: 400 kbaud (about
+as wide as Bluetooth) with a 1.25 ms dwell (2 slots, so on the grid).
 
 `python experiments/classify_links.py`, seed 0, 1000 noise captures,
 100 per row, captures found by bank_detect and then classified as link
@@ -1171,13 +1171,16 @@ What it shows:
   more of detected captures at -15 dB and 96 % or more from -10 dB up,
   held out or not. The -15 dB misreads are where one feature has to
   carry it: dwell 4 ms and 5 ms give two starts in 10 ms, so core
-  fraction decides alone and is noisy that close to the floor (its 5th
-  percentile at -15 dB was near 0.85 on 2026-12-10); dwell 2.5 ms locks
+  fraction decides alone and is noisy that close to the floor (for the
+  link its 5th percentile at -15 dB was 0.82 on 2026-12-10, under the
+  0.85 cut); dwell 2.5 ms locks
   to the grid, so core fraction is again all that stands between it
   and Bluetooth.
 * Bluetooth is called Bluetooth in about 90 % of detected captures at
   -15 dB and 97 % or more from -10 dB, including 30 % slot use, where
-  more captures have under three starts. The 0 and 20 dB rows are small
+  more captures have under three starts. The -15 dB misreads fit core
+  fraction's spread there (Bluetooth 95th percentile 0.88 on 2026-12-10,
+  over the cut). The 0 and 20 dB rows are small
   because the width limit turns Bluetooth down there (2026-12-09); every
   one that gets through is classified right but four.
 * The 400 kbaud, 1.25 ms link is called Bluetooth in half to nearly all

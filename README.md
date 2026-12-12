@@ -1,9 +1,9 @@
 # rf-drone-detect
 
 Finds the control link of a small drone in a 20 MHz wide SDR capture, with
-a Wi-Fi channel on the air in the same band. Classifying the link type and
-estimating its bearing with a small antenna array come next and are not
-written yet.
+a Wi-Fi channel on the air in the same band, and tells it apart from
+Bluetooth, the other hopping emitter in the 2.4 GHz band. Estimating its
+bearing with a small antenna array comes next and is not written yet.
 
 Every capture comes from the simulator in `src/rfdrone`: a frequency
 hopping control link (binary CPFSK packets on a 1 MHz grid, 2 ms dwell,
@@ -106,7 +106,7 @@ the floor. From 0 dB
 up the width limit turns some of it down (the bank passes 0.330 to 0.650
 at 0 to 20 dB), only because the GFSK packet is about as wide as the
 limit (`NOTES.md` 2026-12-09). Telling the two apart is the classifier's
-job, which is not written yet.
+job, below.
 
 How far to trust these numbers:
 
@@ -135,14 +135,52 @@ How far to trust these numbers:
 * The masked threshold equals the plain tile's (4.27 dB) because the mask
   flagged no cell in 500 noise-only test captures.
 
+## Link or Bluetooth
+
+Each emitter the tile bank finds is classified from two measurements on
+the tile it picked. The core fraction is the share of its power within
+one bin of its peak: about 0.93 for the 250 kbaud link and 0.70 for
+Bluetooth's 1 MHz wide GFSK. The slot lock says how closely the bursts in
+the capture start on Bluetooth's 625 us slot grid, near 1 for Bluetooth
+and about 0.25 for the link. It calls an emitter Bluetooth only when both
+agree, because each alone misreads some link: a 500 kbaud link is as wide
+as Bluetooth, and a link whose dwell is a whole number of slots locks to
+the grid. With fewer than three burst starts in the capture, the core
+fraction decides alone.
+
+Share of detected captures classified right, 100 captures a row, seed 0.
+The cuts were picked on the link variants marked tuned; the held-out ones
+were added before the first run and the cuts were not changed after it.
+
+| emitter | set | -15 dB | -10 dB | 0 dB | 20 dB |
+|---|---|---|---|---|---|
+| link (250 kbaud, 2 ms dwell, 0.5 ms packet) | tuned | 1.00 | 1.00 | 1.00 | 1.00 |
+| 6 other link variants | tuned | 0.91 to 1.00 | 0.96 to 1.00 | 1.00 | 1.00 |
+| 4 held-out link variants | held out | 0.91 to 1.00 | 1.00 | 1.00 | 1.00 |
+| link at 400 kbaud, 1.25 ms dwell | held out | 0.49 | 0.34 | 0.11 | 0.14 |
+| Bluetooth, every slot | tuned | 0.90 | 0.97 | 1.00 | 1.00 |
+| Bluetooth, 60 % and 30 % of slots | held out | 0.94, 0.90 | 0.99, 0.97 | 0.91, 1.00 | 1.00, 0.98 |
+
+The 400 kbaud link with a 1.25 ms (2 slot) dwell was picked to break the
+rule and does: it is as wide as Bluetooth and starts on the slot grid, so
+both measurements say Bluetooth. The other misreads are at -15 dB, where
+only one measurement has a say (two starts with a 4 or 5 ms dwell, or a
+dwell on the slot grid) and the core fraction spreads across the cut.
+Bluetooth's 0 and 20 dB columns rest on few captures (15 to 71), as the
+width limit turns most of it down there. Noise-only false detections, 4
+in 100, are classified either way; the classifier has no "nothing" answer
+of its own. Full table in `NOTES.md` 2026-12-12.
+
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 82 tests, a few seconds
+pytest                                    # 105 tests, about 20 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
+python experiments/link_features.py       # spread of the classifier's measurements
+python experiments/classify_links.py      # classifier table, about 15 min
 ```
 
 To redraw the figure, install the plot extra and add `--plot`:
@@ -163,8 +201,11 @@ src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram
 src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length,
                          quiet level and side check
-experiments/             detection_curves.py prints every table above;
-                         tile_bank.py the fixed tile against the bank
+src/rfdrone/features.py  core fraction and slot lock of a detected emitter
+src/rfdrone/classify.py  link or Bluetooth from those two
+experiments/             detection_curves.py prints the detection tables;
+                         tile_bank.py the fixed tile against the bank;
+                         link_features.py and classify_links.py the classifier's
 figures/                 detection_vs_snr.png, drawn by detection_curves.py --plot
 NOTES.md                 dated log of what was tried, including what failed
 ```
