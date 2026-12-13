@@ -1255,7 +1255,16 @@ stream). Rows that changed:
 Every other row is as on 2026-12-12, noise-only included (4 found, 3
 link, 1 Bluetooth). The 400 kbaud link goes from 49/34/11/14 right to
 93/100/100/100. Bluetooth loses 1 to 3 captures in five cells, 7 in
-all, where a misread burst or a missed one between two others made a
-pair look wrong. The 400 kbaud row was the reason for the feature, so
+all.
+
+Why Bluetooth gets flagged, from the first five flagged captures of a
+seed 1 trial at -15 dB (300 captures): burst edges read a few frames off
+on packets one slot apart, so a 625 us gap measures under a slot even
+with the 4 frame allowance (starts read at 249 and 291 for packets at
+244 and 293); a packet broken into two pieces; one burst counted twice
+by two patches with the same start; and bursts on noise where no packet
+was sent. Merging bursts that overlap in time would remove the
+duplicates, since neither Bluetooth nor the link sends two packets at
+once. The 400 kbaud row was the reason for the feature, so
 it is no longer a clean held-out test; a fresh held-out variant that
 breaks core fraction and slot lock in a different way would be.
