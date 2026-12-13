@@ -137,7 +137,7 @@ How far to trust these numbers:
 
 ## Link or Bluetooth
 
-Each emitter the tile bank finds is classified from two measurements on
+Each emitter the tile bank finds is classified from three measurements on
 the tile it picked. The core fraction is the share of its power within
 one bin of its peak: about 0.93 for the 250 kbaud link and 0.70 for
 Bluetooth's 1 MHz wide GFSK. The slot lock says how closely the bursts in
@@ -146,41 +146,52 @@ and about 0.25 for the link. It calls an emitter Bluetooth only when both
 agree, because each alone misreads some link: a 500 kbaud link is as wide
 as Bluetooth, and a link whose dwell is a whole number of slots locks to
 the grid. With fewer than three burst starts in the capture, the core
-fraction decides alone.
+fraction decides alone. The third, the slot misfit, can only overrule a
+Bluetooth answer: it is the share of burst pairs whose timing no
+Bluetooth packet type allows, a burst longer than one slot's 366 us
+followed by the next start fewer than three slots later, say. At 0.5
+or more, over two pairs or more, the emitter is a link.
 
 Share of detected captures classified right, 100 captures a row, seed 0.
 The cuts were picked on the link variants marked tuned; the held-out ones
-were added before the first run and the cuts were not changed after it.
+were added before the first run on 2026-12-12 and the core fraction and
+slot lock cuts were not changed after it. The slot misfit was added a day
+later for the 400 kbaud row, its cut set on a separate seed 1 trial.
 
 | emitter | set | -15 dB | -10 dB | 0 dB | 20 dB |
 |---|---|---|---|---|---|
 | link (250 kbaud, 2 ms dwell, 0.5 ms packet) | tuned | 1.00 | 1.00 | 1.00 | 1.00 |
 | 6 other link variants | tuned | 0.91 to 1.00 | 0.96 to 1.00 | 1.00 | 1.00 |
 | 4 held-out link variants | held out | 0.91 to 1.00 | 1.00 | 1.00 | 1.00 |
-| link at 400 kbaud, 1.25 ms dwell | held out | 0.49 | 0.34 | 0.11 | 0.14 |
-| Bluetooth, every slot | tuned | 0.90 | 0.97 | 1.00 | 1.00 |
-| Bluetooth, 60 % and 30 % of slots | held out | 0.94, 0.90 | 0.99, 0.97 | 0.91, 1.00 | 1.00, 0.98 |
+| link at 400 kbaud, 1.25 ms dwell | held out | 0.93 | 1.00 | 1.00 | 1.00 |
+| Bluetooth, every slot | tuned | 0.87 | 0.96 | 1.00 | 1.00 |
+| Bluetooth, 60 % and 30 % of slots | held out | 0.93, 0.90 | 0.98, 0.97 | 0.88, 1.00 | 1.00, 0.98 |
 
 The 400 kbaud link with a 1.25 ms (2 slot) dwell was picked to break the
-rule and does: it is as wide as Bluetooth and starts on the slot grid, so
-both measurements say Bluetooth. The other misreads are at -15 dB, where
+first two measurements and did: it is as wide as Bluetooth and starts on
+the slot grid, so both say Bluetooth (0.49 right at -15 dB and 0.11 at
+0 dB before the slot misfit). Its 0.5 ms packets every two slots fit no
+Bluetooth packet, which is what the misfit catches. It cost Bluetooth 1
+to 3 captures in five cells. A link as wide as Bluetooth whose packets
+and gaps happen to fit a Bluetooth packet type, 0.3 ms every slot for
+instance, would still be called Bluetooth. The other misreads are at -15 dB, where
 only one measurement has a say (two starts with a 4 or 5 ms dwell, or a
 dwell on the slot grid) and the core fraction spreads across the cut.
 Bluetooth's 0 and 20 dB columns rest on few captures (15 to 71), as the
 width limit turns most of it down there. Noise-only false detections, 4
 in 100, are classified either way; the classifier has no "nothing" answer
-of its own. Full table in `NOTES.md` 2026-12-12.
+of its own. Full tables in `NOTES.md` 2026-12-12 and 2026-12-13.
 
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 105 tests, about 20 s
+pytest                                    # 116 tests, about 20 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 python experiments/link_features.py       # spread of the classifier's measurements
-python experiments/classify_links.py      # classifier table, about 15 min
+python experiments/classify_links.py      # classifier table, about 17 min
 ```
 
 To redraw the figure, install the plot extra and add `--plot`:
@@ -201,8 +212,8 @@ src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram
 src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length,
                          quiet level and side check
-src/rfdrone/features.py  core fraction and slot lock of a detected emitter
-src/rfdrone/classify.py  link or Bluetooth from those two
+src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter
+src/rfdrone/classify.py  link or Bluetooth from those three
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's

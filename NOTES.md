@@ -1236,3 +1236,26 @@ With 8 frames, trial on seed 1, 300 noise captures for the thresholds,
 `classify_emitter` now turns a Bluetooth answer into a link when the
 misfit is 0.5 or more over at least two pairs. It can only move
 captures towards "link". The cut was set on this seed 1 trial.
+
+`python experiments/classify_links.py`, seed 0, same settings and the
+same captures as 2026-12-12 (classifying draws nothing from the random
+stream). Rows that changed:
+
+    emitter             set        snr_db  found  link   BT
+    400 kbaud, 1.25 ms  held out      -15    100    93    7
+    400 kbaud, 1.25 ms  held out      -10    100   100    0
+    400 kbaud, 1.25 ms  held out        0    100   100    0
+    400 kbaud, 1.25 ms  held out       20    100   100    0
+    Bluetooth           tuned         -15     99    13   86
+    Bluetooth           tuned         -10     99     4   95
+    BT 60 % slots       held out      -15     94     7   87
+    BT 60 % slots       held out      -10     98     2   96
+    BT 60 % slots       held out        0     33     4   29
+
+Every other row is as on 2026-12-12, noise-only included (4 found, 3
+link, 1 Bluetooth). The 400 kbaud link goes from 49/34/11/14 right to
+93/100/100/100. Bluetooth loses 1 to 3 captures in five cells, 7 in
+all, where a misread burst or a missed one between two others made a
+pair look wrong. The 400 kbaud row was the reason for the feature, so
+it is no longer a clean held-out test; a fresh held-out variant that
+breaks core fraction and slot lock in a different way would be.
