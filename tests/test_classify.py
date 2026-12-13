@@ -64,3 +64,17 @@ def test_too_few_starts_leaves_it_to_core_fraction(rng):
 def test_lock_cut_must_be_a_vector_length(rng):
     with pytest.raises(ValueError):
         classify_emitter(link(rng), 39, 2, FS_HZ, lock_cut=0.0)
+
+
+def test_wide_link_hopping_on_the_grid_is_a_link(rng):
+    # 400 kbaud, 1.25 ms dwell: as wide as Bluetooth and two slots per hop, so core
+    # fraction and slot lock both say Bluetooth; 0.5 ms packets every two slots fit no
+    # Bluetooth packet type
+    x = link(rng, sym_rate_hz=400e3, dev_hz=80e3, dwell_s=1.25e-3)
+    assert classify_emitter(x, 39, 2, FS_HZ, misfit_cut=1.01) == BLUETOOTH
+    assert classify_emitter(x, 39, 2, FS_HZ) == LINK
+
+
+def test_too_few_pairs_leaves_misfit_out(rng):
+    x = link(rng, sym_rate_hz=400e3, dev_hz=80e3, dwell_s=1.25e-3)
+    assert classify_emitter(x, 39, 2, FS_HZ, min_pairs=99) == BLUETOOTH

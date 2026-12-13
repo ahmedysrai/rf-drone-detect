@@ -1,5 +1,5 @@
 """Telling a drone control link from Bluetooth, on a capture bank_detect has found."""
-from rfdrone.features import core_fraction, slot_lock
+from rfdrone.features import core_fraction, slot_lock, slot_misfit
 from rfdrone.links import BT_BR
 
 LINK = "link"
@@ -7,7 +7,7 @@ BLUETOOTH = "bluetooth"
 
 
 def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_cut=0.85,
-                     lock_cut=0.7, min_starts=3):
+                     lock_cut=0.7, min_starts=3, misfit_cut=0.5, min_pairs=2):
     """LINK or BLUETOOTH for the emitter in the n_frames x n_bins tile bank_detect picked.
 
     Bluetooth needs both features to say so: a core fraction under core_cut (power spread
@@ -15,6 +15,15 @@ def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_c
     its slot grid, a slot lock of lock_cut or more. Either one alone misreads a link in the
     variants of experiments/link_features.py: a 500 kbaud link is as wide as Bluetooth,
     and a link whose dwell is 4 slots locks to the grid as well as Bluetooth does.
+
+    A third check can only turn Bluetooth into a link: when the share of burst pairs that
+    slot_misfit finds no Bluetooth packet timing could give is misfit_cut or more, over at
+    least min_pairs pairs, it is a link. That catches a link about as wide as Bluetooth
+    that hops on its slot grid with packets too long for the slots between them, the
+    400 kbaud, 1.25 ms link of experiments/classify_links.py. A link whose packets and
+    gaps fit some Bluetooth packet type gets nothing from it. With one pair the share is
+    0 or 1, so one misread burst would decide. Bluetooth's 95th percentile was 0.34 at
+    -15 dB in a 40-capture trial on seed 1 (NOTES.md, 2026-12-13).
 
     With fewer than min_starts burst starts the slot lock is left out and core fraction
     decides alone. Two starts give a lock of |cos(half their phase gap)|, which is 0.7 or
@@ -31,6 +40,9 @@ def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_c
     if not 0 < lock_cut <= 1:
         raise ValueError(f"lock_cut {lock_cut:g} is outside (0, 1]")
     if core_fraction(iq, n_frames, n_bins) >= core_cut:
+        return LINK
+    misfit, pairs = slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s)
+    if pairs >= min_pairs and misfit >= misfit_cut:
         return LINK
     lock, starts = slot_lock(iq, n_frames, n_bins, slot_s, fs_hz)
     if starts < min_starts:

@@ -1196,3 +1196,43 @@ What it shows:
   detector for that.
 
 The cuts were not refit on anything here.
+
+## 2026-12-13
+
+Third feature, `slot_misfit` in src/rfdrone/features.py, aimed at the
+400 kbaud, 1.25 ms link that both features called Bluetooth yesterday.
+Channel offset from the 2402 + k MHz grid was the other candidate, but
+the simulated link sits on a 1 MHz grid around the capture centre, so
+with the capture tuned to 2441 MHz its channels are Bluetooth channels
+and the offset would be zero for it too. Packet length alone has the
+same problem the other way: real Bluetooth also sends DH3 and DH5
+packets (1622 and 2870 us, sharetechnote "Bluetooth Frame Structure";
+slot counts in the Core Specification, Vol 2 Part B, 6.5.4), so "longer
+than 366 us" says nothing on its own. What holds for every basic rate
+packet type is the pairing of length and spacing: a piconet sends one
+packet at a time, and a packet longer than one slot allows takes three
+or five slots before the next start. The link's 0.5 ms packets every
+1.25 ms fit none of them.
+
+Each burst is measured on the per-frame power of its strongest tile
+column, smoothed over a few frames, not on the tile mean: a 39 frame
+tile on a 366 us packet reads the tile's 499 us. With 4 frames of
+smoothing the bursts at -15 dB came out in pieces (a 0.5 ms packet read
+as 10 to 25 frames instead of 39, single noisy frames dipping under the
+half level), and the 400 kbaud link's median misfit at -15 dB was 0.12.
+With 8 frames, trial on seed 1, 300 noise captures for the thresholds,
+40 captures per row, share of detected captures with misfit >= 0.5:
+
+    emitter     snr_db  found  median  95th pct  >= 0.5
+    Bluetooth      -15     40    0.00      0.34    0.00
+    Bluetooth      -10     40    0.00      0.33    0.00
+    BT 30 %        -15     24    0.00      0.00    0.04
+    400 kbaud      -15     40    0.57      0.72    0.70
+    400 kbaud      -10     40    0.93      1.00    1.00
+    400 kbaud        0     40    1.00      1.00    1.00
+    link           -15     40    0.00      0.00    0.00
+
+(0 and 20 dB Bluetooth rows all 0.00; link all 0.00.) So
+`classify_emitter` now turns a Bluetooth answer into a link when the
+misfit is 0.5 or more over at least two pairs. It can only move
+captures towards "link". The cut was set on this seed 1 trial.
