@@ -1,7 +1,10 @@
 """Features of a detected region, for telling one kind of emitter from another."""
+from itertools import pairwise
+
 import numpy as np
 
 from rfdrone.detect import _box_mean, _peak_tile, _spectrogram_and_floor
+from rfdrone.links import BT_MAX_PACKET_S
 
 
 def core_fraction(iq, n_frames, n_bins, core=1, half=8, nfft=256, mask_wideband=True):
@@ -110,3 +113,66 @@ def slot_lock(iq, n_frames, n_bins, slot_s, fs_hz, nfft=256, k_sigma=5.0,
         return float("nan"), len(starts)
     phase = 2 * np.pi * starts * nfft / fs_hz / slot_s
     return float(np.abs(np.exp(1j * phase).mean())), len(starts)
+
+
+def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, smooth=8,
+                tol_frames=4, nfft=256, k_sigma=5.0, mask_wideband=True):
+    """Share of burst pairs whose timing a Bluetooth piconet could not have produced.
+
+    Bluetooth basic rate is time division duplex on 625 us slots: one packet at a time, and
+    a packet longer than one slot allows (366 us) takes three or five slots, so the next
+    packet, from either side, starts three or five slots after it at the earliest. A burst
+    of length L followed by the next start at a gap G breaks this when L is longer than
+    any packet may be, or when G is shorter than the slots a packet of length L takes.
+    Slot lock and core fraction do not see this: a link of about Bluetooth's width that
+    hops every two slots passes both (NOTES.md, 2026-12-12), but its 0.5 ms packets every
+    1.25 ms fit no Bluetooth packet type.
+
+    Bursts are found as in slot_lock: patches of n_frames x n_bins tiles over half the
+    strongest tile's excess and k_sigma noise standard deviations. Each burst is then
+    measured on the patch's strongest tile column, averaged over its n_bins and over smooth
+    frames (102 us by default) rather than over a whole tile: a tile longer than the burst
+    would stretch it to the tile's length, and a Bluetooth packet read as one 39 frame tile
+    (499 us) would look too long for one slot. With 4 frames, single noisy frames dipped
+    under the level at -15 dB and broke bursts into short pieces. The burst is the stretch
+    around the column's highest frame over half the tile's own excess. Bursts that touch
+    either end of the capture are cut and are left out. tol_frames is taken off each
+    length and added to each gap before the check, for the spread of the edges at low SNR
+    and the ramps of the smoothing.
+
+    max_packet_s maps slots to the longest packet for that many (BT_MAX_PACKET_S by
+    default). Returns the share of consecutive pairs that break the rule and the number of
+    pairs, nan with no pairs. Bursts of two emitters in one capture make pairs of their
+    own, so a second emitter can raise the share.
+    """
+    if max_packet_s is None:
+        max_packet_s = BT_MAX_PACKET_S
+    if slot_s <= 0 or smooth < 1:
+        raise ValueError("need slot_s > 0 and smooth >= 1")
+    frame_s = nfft / fs_hz
+    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
+    floor = med / np.log(2)
+    A = _box_mean(P, n_frames, n_bins)
+    thr = max(floor + 0.5 * (A.max() - floor),
+              floor * (1 + k_sigma / np.sqrt(n_frames * n_bins)))
+    kernel = np.ones(smooth) / smooth
+    bursts = []
+    for patch in _patches(A > thr, max(n_frames // 4, 1)):
+        t, c = max(((t, c) for c, a, b in patch for t in range(a, b)), key=lambda tc: A[tc])
+        fine = np.convolve(P[:, c:c + n_bins].mean(axis=1), kernel, mode="same")
+        peak = t + int(fine[t:t + n_frames].argmax())
+        above = fine > floor + 0.5 * (A[t, c] - floor)
+        first = peak - int(np.argmin(above[peak::-1])) + 1 if not above[:peak + 1].all() else 0
+        last = peak + int(np.argmin(above[peak:])) - 1 if not above[peak:].all() else len(P) - 1
+        if first > 0 and last < len(P) - 1:
+            bursts.append((first, last))
+    bursts.sort()
+    limits = sorted(max_packet_s.items())
+    bad = 0
+    for (a, b), (a2, _) in pairwise(bursts):
+        length_s = (b - a + 1 - tol_frames) * frame_s
+        gap_s = (a2 - a + tol_frames) * frame_s
+        slots = next((k for k, lim in limits if length_s <= lim), None)
+        bad += slots is None or gap_s < slots * slot_s
+    pairs = max(len(bursts) - 1, 0)
+    return (bad / pairs if pairs else float("nan")), pairs

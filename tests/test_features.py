@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from rfdrone.features import core_fraction, slot_lock
-from rfdrone.links import BT_BR, bluetooth_br, fhss_control
+from rfdrone.features import core_fraction, slot_lock, slot_misfit
+from rfdrone.links import BT_BR, BT_CHANNELS_HZ, bluetooth_br, fhss_control
 from rfdrone.noise import complex_noise
 
 FS_HZ = 20e6
@@ -160,3 +160,76 @@ def test_short_runs_near_the_threshold_are_dropped():
                    rng=np.random.default_rng(seed))
         counts.append(slot_lock(x, 10, 1, SLOT_S, FS_HZ)[1])
     assert np.mean(counts) < 9
+
+
+def hopping_bursts(starts, length, freqs, amp=1.0):
+    # tones of `length` samples hopping over `freqs`, one per start
+    x = np.zeros(N, dtype=complex)
+    for i, s in enumerate(starts):
+        x += tone(freqs[i % len(freqs)], s, min(s + length, N), amp)
+    return x
+
+
+HOPS = [-6e6, 2e6, -1e6, 5e6, -4e6, 7e6, 0.5e6, -7.5e6]
+
+
+def test_bluetooth_traffic_fits(rng):
+    x, _ = bluetooth_br(FS_HZ, 10e-3, BT_CHANNELS_HZ[30:50] - 2441e6, rng=rng,
+                        **{**BT_BR, "slot_use": 1.0})
+    share, pairs = slot_misfit(x + complex_noise(N, 1e-2, rng), 20, 2, FS_HZ)
+    assert pairs >= 2
+    assert share == 0
+
+
+def test_long_packets_two_slots_apart_do_not_fit(rng):
+    # 0.5 ms every 1.25 ms: too long for one slot, too close for three
+    x = hopping_bursts(range(5_000, N - 10_000, 25_000), 10_000, HOPS) + complex_noise(N, 1e-2, rng)
+    share, pairs = slot_misfit(x, 39, 2, FS_HZ)
+    assert pairs >= 5
+    assert share == 1
+
+
+def test_long_packets_three_slots_apart_fit(rng):
+    # the same packets every 2 ms, which a three-slot packet allows
+    x = hopping_bursts(range(5_000, N - 10_000, 40_000), 10_000, HOPS) + complex_noise(N, 1e-2, rng)
+    assert slot_misfit(x, 39, 2, FS_HZ)[0] == 0
+
+
+def test_one_slot_packets_closer_than_a_slot_do_not_fit(rng):
+    # 300 us packets: one slot each, 500 us apart is too close, 625 us is not
+    close = hopping_bursts(range(5_000, N - 10_000, 10_000), 6_000, HOPS)
+    apart = hopping_bursts(range(5_000, N - 10_000, 12_500), 6_000, HOPS)
+    assert slot_misfit(close + complex_noise(N, 1e-2, rng), 20, 2, FS_HZ)[0] == 1
+    assert slot_misfit(apart + complex_noise(N, 1e-2, rng), 20, 2, FS_HZ)[0] == 0
+
+
+def test_burst_longer_than_five_slots_never_fits(rng):
+    # 3.5 ms, longer than a DH5 packet, with plenty of time before the next
+    x = hopping_bursts([5_000, 120_000], 70_000, HOPS) + complex_noise(N, 1e-2, rng)
+    assert slot_misfit(x, 156, 4, FS_HZ) == (1.0, 1)
+
+
+def test_tile_longer_than_the_packet_does_not_stretch_it(rng):
+    # 366 us packets every slot, read with a 39 frame (499 us) tile
+    x = hopping_bursts(range(5_000, N - 10_000, 12_500), 7_320, HOPS) + complex_noise(N, 1e-2, rng)
+    share, pairs = slot_misfit(x, 39, 2, FS_HZ)
+    assert pairs >= 10
+    assert share == 0
+
+
+def test_bursts_cut_by_the_capture_ends_are_left_out(rng):
+    # first burst starts at sample 0 and last runs past the end: only the middle two count
+    x = hopping_bursts([0, 50_000, 100_000, 195_000], 10_000, HOPS) + complex_noise(N, 1e-2, rng)
+    assert slot_misfit(x, 39, 2, FS_HZ)[1] == 1
+
+
+def test_one_burst_gives_nan(rng):
+    x = hopping_bursts([50_000], 10_000, HOPS) + complex_noise(N, 1e-2, rng)
+    share, pairs = slot_misfit(x, 39, 2, FS_HZ)
+    assert pairs == 0 and np.isnan(share)
+
+
+def test_misfit_rejects_bad_arguments(rng):
+    x = complex_noise(N, 1.0, rng)
+    with pytest.raises(ValueError):
+        slot_misfit(x, 39, 2, FS_HZ, smooth=0)

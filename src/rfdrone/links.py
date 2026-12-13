@@ -114,6 +114,10 @@ def ofdm_bursts(fs_hz, duration_s, fc_hz, subcarrier_hz, n_used, cp_s, burst_s, 
 BT_CHANNELS_HZ = 2402e6 + 1e6 * np.arange(79)
 BT_BR = {"sym_rate_hz": 1e6, "mod_index": 0.32, "bt": 0.5, "slot_s": 625e-6,
          "packet_s": 366e-6}
+# Longest basic rate packet for each number of slots it may take: DH1, DH3 and DH5 at full
+# payload. Same sharetechnote page; the slot counts are in the Bluetooth Core Specification,
+# Vol 2 Part B, section 6.5.4. bluetooth_br only makes one-slot packets.
+BT_MAX_PACKET_S = {1: 366e-6, 3: 1622e-6, 5: 2870e-6}
 
 
 def _gaussian_pulse(fs_hz, sym_rate_hz, bt):
