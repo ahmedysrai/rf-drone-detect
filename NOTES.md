@@ -1268,3 +1268,64 @@ duplicates, since neither Bluetooth nor the link sends two packets at
 once. The 400 kbaud row was the reason for the feature, so
 it is no longer a clean held-out test; a fresh held-out variant that
 breaks core fraction and slot lock in a different way would be.
+
+## 2026-12-14
+
+`slot_misfit` now joins bursts that overlap in time before pairing them,
+for the duplicate bursts seen on 2026-12-13 (one packet found by two
+patches, read as a pair with a gap of zero). On its own captures it
+changed nothing: seed 1, 300 noise captures for the thresholds, 100
+captures per row, every detected capture run through the old and the new
+function:
+
+    emitter     snr_db  found  flagged before  flagged after  changed
+    Bluetooth      -15    100               3              3        0
+    Bluetooth      -10     99               4              4        0
+    400 kbaud      -15    100              63             63        0
+    400 kbaud      -10    100             100            100        0
+
+So duplicates are rare at this setting and the Bluetooth flags come from
+the other causes in yesterday's list (edges a few frames off at one-slot
+spacing, split packets, noise bursts). The join stays, as the case it
+covers is real and has a test.
+
+`experiments/classify_links.py` gets a fresh held-out link, since the
+400 kbaud, 1.25 ms row set the misfit cut. It now sits with the tuned
+rows. The new one, picked before the run without trying it: 450 kbaud
+(deviation 90 kHz, as wide as Bluetooth), 2.5 ms dwell (4 slots, so on
+the grid) and 2 ms packets. 2 ms is longer than a 3-slot packet may be
+(1622 us), so each takes 5 slots, and the next starts after 4: every
+pair should be a misfit. Seed 0, 100 captures per row, 16 min:
+
+    emitter             set        snr_db  found  link   BT
+    450 kbaud, 2.5 ms   held out      -15    100    43   57
+    450 kbaud, 2.5 ms   held out      -10    100    66   34
+    450 kbaud, 2.5 ms   held out        0    100    97    3
+    450 kbaud, 2.5 ms   held out       20    100    96    4
+    400 kbaud, 1.25 ms  tuned         -15    100    87   13
+    dwell 5 ms          held out      -15    100    88   12
+    Bluetooth           tuned         -15     99    15   84
+    BT 60 % slots       held out      -15     87    16   71
+    noise only                                 5     2    3
+
+The tuned link rows draw first and are the same captures as on
+2026-12-13, and every one of them is as it was. Moving the 400 kbaud row
+changes the order of the random draws for every row after it, so those
+are new captures, not a before and after; their spread is about what the
+earlier runs gave. `python experiments/classify_links.py` repeats the
+whole table.
+
+Why the 450 kbaud link fails at low SNR, from 12 captures at -15 dB on
+seed 1: core fraction 0.73 to 0.85 and slot lock 0.70 to 1.00, so both
+say Bluetooth as intended, and the misfit has to catch it. bank_detect
+picks a 156 frame tile only 1 or 2 bins wide on this 4 bin wide emitter,
+and the burst is measured on that one column. There the 2 ms packet
+(156 frames) reads as 18 to 143 frames: with a quarter or half of the
+power in the column, the 8 frame smoothing does not hold the level over
+half the tile's excess and the packet falls apart. A 35 frame piece
+(448 us) with the next start 160 frames (2 ms) later fits a 3-slot
+packet, so the pairs pass. At 0 dB the same packets read 150 to 158
+frames and the misfit is 0.5 to 1.0 in every capture. The misfit only
+works on long packets once each frame of the column is well above the
+noise. Measuring the burst over the whole width of the patch instead of
+one tile column would put more of the packet's power into each frame.

@@ -6,7 +6,10 @@ classify_emitter were read off the link_features.py tables, so the link variants
 are the ones the classifier was tuned on. The held-out variants below were not looked at
 before the cuts were fixed: other symbol rates, dwells, packet lengths and channel grids,
 including one whose dwell is a whole number of slots and whose symbol rate makes it about
-as wide as Bluetooth, which the rule is expected to call Bluetooth. Bluetooth is also run
+as wide as Bluetooth, which the first two measurements call Bluetooth. That one set the
+slot misfit cut and is now listed as tuned; the 450 kbaud variant, wide, on the slot grid
+(4 slots) and with 2 ms packets, longer than a 3-slot packet may be, replaced it as the
+held-out test of the misfit. Bluetooth is also run
 with fewer slots in use, which gives fewer starts. Noise-only captures make the last row.
 
     python experiments/classify_links.py
@@ -29,6 +32,11 @@ HELD_OUT = {
                           "packet_s": 0.3e-3},
     "2 MHz grid": {**LINK, "channels_hz": np.arange(-8, 9, 2) * 1e6},
     "dwell 5 ms": {**LINK, "dwell_s": 5e-3, "packet_s": 1e-3},
+    "450 kbaud, 2.5 ms": {**LINK, "sym_rate_hz": 450e3, "dev_hz": 90e3, "dwell_s": 2.5e-3,
+                          "packet_s": 2e-3},
+}
+# The slot misfit cut was set on this one (NOTES.md, 2026-12-13), so it counts as tuned.
+TUNED_ON_MISFIT = {
     "400 kbaud, 1.25 ms": {**LINK, "sym_rate_hz": 400e3, "dev_hz": 80e3, "dwell_s": 1.25e-3},
 }
 BLUETOOTHS = {
@@ -64,7 +72,7 @@ def main():
         return found, found - as_bt, as_bt
 
     rows = [(name, "tuned", lambda kw=kw: fhss_control(FS_HZ, DURATION_S, rng=rng, **kw)[0])
-            for name, kw in LINKS.items()]
+            for name, kw in {**LINKS, **TUNED_ON_MISFIT}.items()]
     rows += [(name, "held out", lambda kw=kw: fhss_control(FS_HZ, DURATION_S, rng=rng, **kw)[0])
              for name, kw in HELD_OUT.items()]
     rows += [(name, "tuned" if name == "Bluetooth" else "held out",
