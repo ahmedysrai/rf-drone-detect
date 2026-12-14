@@ -203,6 +203,15 @@ def test_one_slot_packets_closer_than_a_slot_do_not_fit(rng):
     assert slot_misfit(apart + complex_noise(N, 1e-2, rng), 20, 2, FS_HZ)[0] == 0
 
 
+def test_one_packet_split_over_two_patches_counts_once(rng):
+    # each 300 us packet shows in two channels 6 MHz apart, as two patches at the same time
+    starts = range(5_000, N - 10_000, 12_500)
+    x = hopping_bursts(starts, 6_000, [-3e6]) + hopping_bursts(starts, 6_000, [3e6])
+    share, pairs = slot_misfit(x + complex_noise(N, 1e-2, rng), 20, 2, FS_HZ)
+    assert pairs == len(starts) - 1
+    assert share == 0
+
+
 def test_burst_longer_than_five_slots_never_fits(rng):
     # 3.5 ms, longer than a DH5 packet, with plenty of time before the next
     x = hopping_bursts([5_000, 120_000], 70_000, HOPS) + complex_noise(N, 1e-2, rng)

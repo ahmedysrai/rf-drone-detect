@@ -136,7 +136,10 @@ def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, s
     (499 us) would look too long for one slot. With 4 frames, single noisy frames dipped
     under the level at -15 dB and broke bursts into short pieces. The burst is the stretch
     around the column's highest frame over half the tile's own excess. Bursts that touch
-    either end of the capture are cut and are left out. tol_frames is taken off each
+    either end of the capture are cut and are left out. Bursts that overlap in time are
+    joined into one, as neither a piconet nor a hopping link sends two packets at once:
+    one packet could otherwise be counted twice, by two patches that its spectrum or the
+    noise split, and the pair would read as a gap of zero. tol_frames is taken off each
     length and added to each gap before the check, for the spread of the edges at low SNR
     and the ramps of the smoothing.
 
@@ -166,7 +169,13 @@ def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, s
         last = peak + int(np.argmin(above[peak:])) - 1 if not above[peak:].all() else len(P) - 1
         if first > 0 and last < len(P) - 1:
             bursts.append((first, last))
-    bursts.sort()
+    merged = []
+    for a, b in sorted(bursts):
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    bursts = merged
     limits = sorted(max_packet_s.items())
     bad = 0
     for (a, b), (a2, _) in pairwise(bursts):
