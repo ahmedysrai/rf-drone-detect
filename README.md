@@ -158,17 +158,19 @@ were added before the first run on 2026-12-12 and the core fraction and
 slot lock cuts were not changed after it. The slot misfit was added a day
 later for the 400 kbaud row, its cut set on a separate seed 1 trial, so
 that row now counts as tuned. The 450 kbaud row was added on 2026-12-14
-as a held-out test of the misfit.
+as a held-out test of the misfit. On 2026-12-16 the misfit changed to
+measure each burst over the whole patch (below); the table is the same
+captures run again.
 
 | emitter | set | -15 dB | -10 dB | 0 dB | 20 dB |
 |---|---|---|---|---|---|
 | link (250 kbaud, 2 ms dwell, 0.5 ms packet) | tuned | 1.00 | 1.00 | 1.00 | 1.00 |
 | 6 other link variants | tuned | 0.91 to 1.00 | 0.96 to 1.00 | 1.00 | 1.00 |
-| link at 400 kbaud, 1.25 ms dwell | tuned | 0.87 | 1.00 | 1.00 | 1.00 |
+| link at 400 kbaud, 1.25 ms dwell | tuned | 0.97 | 1.00 | 1.00 | 1.00 |
 | 4 held-out link variants | held out | 0.88 to 1.00 | 1.00 | 1.00 | 1.00 |
-| link at 450 kbaud, 2.5 ms dwell, 2 ms packet | held out | 0.43 | 0.66 | 0.97 | 0.96 |
-| Bluetooth, every slot | tuned | 0.85 | 0.99 | 0.91 | 1.00 |
-| Bluetooth, 60 % and 30 % of slots | held out | 0.82, 0.93 | 1.00, 0.96 | 0.97, 1.00 | 1.00, 1.00 |
+| link at 450 kbaud, 2.5 ms dwell, 2 ms packet | held out | 0.51 | 0.99 | 1.00 | 1.00 |
+| Bluetooth, every slot | tuned | 0.87 | 0.99 | 0.91 | 1.00 |
+| Bluetooth, 60 % and 30 % of slots | held out | 0.85, 0.93 | 1.00, 0.97 | 0.97, 1.00 | 1.00, 1.00 |
 
 The 400 kbaud link with a 1.25 ms (2 slot) dwell was picked to break the
 first two measurements and did: it is as wide as Bluetooth and starts on
@@ -176,10 +178,12 @@ the slot grid, so both say Bluetooth (0.49 right at -15 dB and 0.11 at
 0 dB before the slot misfit). Its 0.5 ms packets every two slots fit no
 Bluetooth packet, which is what the misfit catches. The 450 kbaud link
 breaks the first two in the same way, with 2 ms packets every four
-slots, and the misfit catches it from 0 dB up but not at -15 and -10 dB:
-the burst is measured in one bin of a tile narrower than the emitter,
-and there the 2 ms packets read in pieces short enough to fit a 3-slot
-packet. A link as wide as Bluetooth whose packets
+slots. The misfit first measured each burst in one bin of a tile
+narrower than the emitter, where the 2 ms packets read in pieces short
+enough to fit a 3-slot packet, and caught it in only 0.43 and 0.66 at
+-15 and -10 dB. Summing the power over every bin the burst covers raised
+that to 0.51 and 0.99. At -15 dB the packets still break up, as noise
+dips in the summed power cross the level. A link as wide as Bluetooth whose packets
 and gaps happen to fit a Bluetooth packet type, 0.3 ms every slot for
 instance, would still be called Bluetooth. The other misreads are at -15 dB, where
 only one measurement has a say (two starts with a 4 or 5 ms dwell, or a
@@ -189,13 +193,13 @@ width limit turns most of it down there. Noise-only false detections, 5
 in 100, are classified either way; the classifier has no "nothing" answer
 of its own. Moving the 400 kbaud row reordered the random draws, so the
 rows after the tuned links are new captures compared with the 2026-12-13
-table. Full tables in `NOTES.md` 2026-12-12 to 2026-12-14.
+table. Full tables in `NOTES.md` 2026-12-12 to 2026-12-16.
 
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 117 tests, about 20 s
+pytest                                    # 118 tests, about 20 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min

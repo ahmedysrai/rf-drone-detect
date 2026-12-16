@@ -1376,3 +1376,24 @@ frame allowance can take on both ends together. Taking half the smoothed
 peak as the level instead fixes the edges but costs at -15 dB (450 kbaud
 5 of 60, 400 kbaud 46), as the noise lifts the peak. The level needs to
 come from the burst's own plateau, not from the tile or the peak.
+
+`python experiments/classify_links.py` run again with the patch-wide
+burst (seed 0, 100 captures a row, the same captures as on 2026-12-14,
+as the classifier draws nothing from the generator). Rows that changed,
+right before and after, out of the captures found:
+
+    emitter             snr_db  found  before  after
+    450 kbaud, 2.5 ms      -15    100      43     51
+    450 kbaud, 2.5 ms      -10    100      66     99
+    450 kbaud, 2.5 ms        0    100      97    100
+    450 kbaud, 2.5 ms       20    100      96    100
+    400 kbaud, 1.25 ms     -15    100      87     97
+    Bluetooth              -15     99      84     86
+    BT 60 % slots          -15     87      71     74
+    BT 30 % slots          -10     71      68     69
+
+The before column is read off the 2026-12-14 table and README. The
+other rows agree with that README table, which gives only ranges for
+most of them, and noise only is as before (5 found, 2 link,
+3 Bluetooth). Bluetooth gains a few captures too: fewer of its packets
+break into pieces whose spacing reads as a misfit.
