@@ -1355,3 +1355,24 @@ still read as 60 to 100 frame pieces: with 8 frame smoothing, noise dips
 in the summed excess cross the half level. In four captures on seed 5,
 16 frame smoothing read 11 of 13 packets as 149 to 161 frames (the other
 two as 65 and 74), where 8 frames gave none over 113.
+
+Tried after that commit, not kept: 16 frame smoothing. Same seed 1
+captures, 60 a row, misfit >= 0.5 over 2 pairs:
+
+    emitter     snr_db  smooth 8  smooth 16
+    450 kbaud      -15         8         55
+    400 kbaud      -15        51         59
+    Bluetooth      -15         4          5
+    Bluetooth      -10         0          2
+
+It catches the long packets, but it fails
+`test_tile_longer_than_the_packet_does_not_stretch_it`: 366 us packets
+every slot read as too long for one slot, so every pair is a misfit.
+The level is half the mean excess over the 39 frame tile, and with
+packets taking about 60 % of each slot that mean sits near 0.6 of the
+packet level, so the level is about 0.3 of it. The 16 frame ramp of the
+smoothing crosses 0.3 about 3 frames outside each edge, more than the 4
+frame allowance can take on both ends together. Taking half the smoothed
+peak as the level instead fixes the edges but costs at -15 dB (450 kbaud
+5 of 60, 400 kbaud 46), as the noise lifts the peak. The level needs to
+come from the burst's own plateau, not from the tile or the peak.
