@@ -203,6 +203,19 @@ def test_one_slot_packets_closer_than_a_slot_do_not_fit(rng):
     assert slot_misfit(apart + complex_noise(N, 1e-2, rng), 20, 2, FS_HZ)[0] == 0
 
 
+def test_burst_is_measured_over_the_whole_patch(rng):
+    # 0.5 ms packets two slots apart that step up one bin halfway through: either bin alone
+    # holds a 250 us burst, which one slot allows, so only both together show the misfit
+    bin_hz = FS_HZ / 256
+    x = complex_noise(N, 1e-2, rng)
+    for i, s in enumerate(range(5_000, N - 10_000, 25_000)):
+        f_hz = HOPS[i % len(HOPS)]
+        x += tone(f_hz, s, s + 5_000) + tone(f_hz + bin_hz, s + 5_000, s + 10_000)
+    share, pairs = slot_misfit(x, 39, 1, FS_HZ)
+    assert pairs >= 5
+    assert share == 1
+
+
 def test_one_packet_split_over_two_patches_counts_once(rng):
     # each 300 us packet shows in two channels 6 MHz apart, as two patches at the same time
     starts = range(5_000, N - 10_000, 12_500)

@@ -1329,3 +1329,29 @@ frames and the misfit is 0.5 to 1.0 in every capture. The misfit only
 works on long packets once each frame of the column is well above the
 noise. Measuring the burst over the whole width of the patch instead of
 one tile column would put more of the packet's power into each frame.
+
+## 2026-12-16
+
+`slot_misfit` now measures each burst on the excess power summed over
+every bin its patch covers, not on the mean of the strongest tile column,
+for the 450 kbaud failure found on 2026-12-14. Seed 1, 300 noise captures
+for the thresholds, 60 captures per row, every detected capture run
+through the old and the new function (counted: misfit >= 0.5 over at
+least 2 pairs, the cut that turns a Bluetooth call into a link):
+
+    emitter     snr_db  found  misfit before  misfit after
+    450 kbaud      -15     60              8             8
+    450 kbaud      -10     60             42            60
+    400 kbaud      -15     60             39            51
+    400 kbaud      -10     60             60            60
+    Bluetooth      -15     60              3             4
+    Bluetooth      -10     60              0             0
+
+So -10 dB is fixed for the 450 kbaud link and the 400 kbaud link gains
+at -15 dB, while Bluetooth stays where it was. At -15 dB the 450 kbaud
+link is still caught in only 8 of 60. The patches there are 2 to 4 bins
+wide, so the sum holds most of the packet, but the 156 frame packets
+still read as 60 to 100 frame pieces: with 8 frame smoothing, noise dips
+in the summed excess cross the half level. In four captures on seed 5,
+16 frame smoothing read 11 of 13 packets as 149 to 161 frames (the other
+two as 65 and 74), where 8 frames gave none over 113.

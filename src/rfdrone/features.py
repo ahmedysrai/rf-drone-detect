@@ -130,12 +130,16 @@ def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, s
 
     Bursts are found as in slot_lock: patches of n_frames x n_bins tiles over half the
     strongest tile's excess and k_sigma noise standard deviations. Each burst is then
-    measured on the patch's strongest tile column, averaged over its n_bins and over smooth
-    frames (102 us by default) rather than over a whole tile: a tile longer than the burst
-    would stretch it to the tile's length, and a Bluetooth packet read as one 39 frame tile
-    (499 us) would look too long for one slot. With 4 frames, single noisy frames dipped
-    under the level at -15 dB and broke bursts into short pieces. The burst is the stretch
-    around the column's highest frame over half the tile's own excess. Bursts that touch
+    measured on the excess power summed over every bin the patch covers, so all of the
+    emitter's power counts and not only the share in one tile column: bank_detect can pick
+    a tile one bin wide on an emitter four bins wide, and in that one column a 2 ms packet
+    at -15 dB broke into pieces short enough to fit a 3-slot packet (NOTES.md,
+    2026-12-14). The sum is averaged over smooth frames (102 us by default) rather than
+    over a whole tile: a tile longer than the burst would stretch it to the tile's length,
+    and a Bluetooth packet read as one 39 frame tile (499 us) would look too long for one
+    slot. With 4 frames, single noisy frames dipped under the level at -15 dB and broke
+    bursts into short pieces. The burst is the stretch around the highest frame, within
+    the strongest tile's frames, over half the sum's mean over those frames. Bursts that touch
     either end of the capture are cut and are left out. Bursts that overlap in time are
     joined into one, as neither a piconet nor a hopping link sends two packets at once:
     one packet could otherwise be counted twice, by two patches that its spectrum or the
@@ -161,10 +165,13 @@ def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, s
     kernel = np.ones(smooth) / smooth
     bursts = []
     for patch in _patches(A > thr, max(n_frames // 4, 1)):
-        t, c = max(((t, c) for c, a, b in patch for t in range(a, b)), key=lambda tc: A[tc])
-        fine = np.convolve(P[:, c:c + n_bins].mean(axis=1), kernel, mode="same")
+        t, _ = max(((t, c) for c, a, b in patch for t in range(a, b)), key=lambda tc: A[tc])
+        lo = min(c for c, _, _ in patch)
+        hi = max(c for c, _, _ in patch) + n_bins
+        excess = P[:, lo:hi].sum(axis=1) - floor * (hi - lo)
+        fine = np.convolve(excess, kernel, mode="same")
         peak = t + int(fine[t:t + n_frames].argmax())
-        above = fine > floor + 0.5 * (A[t, c] - floor)
+        above = fine > 0.5 * excess[t:t + n_frames].mean()
         first = peak - int(np.argmin(above[peak::-1])) + 1 if not above[:peak + 1].all() else 0
         last = peak + int(np.argmin(above[peak:])) - 1 if not above[peak:].all() else len(P) - 1
         if first > 0 and last < len(P) - 1:
