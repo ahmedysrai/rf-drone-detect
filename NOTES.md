@@ -1434,3 +1434,24 @@ well, so a new test pins the plateau: 340 us packets two slots apart read
 with a 98 frame tile, where the tile's mean is about a quarter of the
 packet's level. Five seeds give a misfit of 1.0 on all 7 pairs with the
 tile level and 0 with the plateau level.
+
+`python experiments/classify_links.py` run with the new level (seed 0,
+100 captures a row, the same captures as on 2026-12-16), next to the
+2026-12-16 code run again on the same captures. Rows that changed, right
+out of the captures found:
+
+    emitter             snr_db  found  before  after
+    400 kbaud, 1.25 ms     -15    100      97     99
+    450 kbaud, 2.5 ms      -15    100      51     95
+    450 kbaud, 2.5 ms      -10    100      99    100
+    Bluetooth              -15     99      86     87
+    BT 60 % slots          -15     87      74     75
+    BT 30 % slots          -15     72      67     66
+
+Every other row is the same count for count, noise only too (5 found,
+2 link, 3 Bluetooth). The before column matches the README table of
+2026-12-16. Bluetooth moves by one capture in each row at -15 dB, two up
+and one down, so at this size the new defaults cost it nothing seen. The
+held-out 450 kbaud row has now been looked at for two changes, so it is
+no longer a clean test of the misfit: a fresh held-out link should be
+picked before the misfit changes again.
