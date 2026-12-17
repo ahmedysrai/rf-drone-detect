@@ -239,6 +239,15 @@ def test_tile_longer_than_the_packet_does_not_stretch_it(rng):
     assert share == 0
 
 
+def test_burst_level_comes_from_the_packet_not_the_tile(rng):
+    # 340 us packets two slots apart read with a 98 frame (1.25 ms) tile: the tile's mean
+    # is about a quarter of the packet's level, and half of that stretched them past 366 us
+    x = hopping_bursts(range(5_000, N - 10_000, 25_000), 6_800, HOPS) + complex_noise(N, 1e-2, rng)
+    share, pairs = slot_misfit(x, 98, 2, FS_HZ)
+    assert pairs >= 5
+    assert share == 0
+
+
 def test_bursts_cut_by_the_capture_ends_are_left_out(rng):
     # first burst starts at sample 0 and last runs past the end: only the middle two count
     x = hopping_bursts([0, 50_000, 100_000, 195_000], 10_000, HOPS) + complex_noise(N, 1e-2, rng)

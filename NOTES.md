@@ -1397,3 +1397,40 @@ other rows agree with that README table, which gives only ranges for
 most of them, and noise only is as before (5 found, 2 link,
 3 Bluetooth). Bluetooth gains a few captures too: fewer of its packets
 break into pieces whose spacing reads as a misfit.
+
+## 2026-12-17
+
+`slot_misfit` now takes the burst level from the burst itself. The first
+stretch is found as before (half the excess mean over the strongest tile),
+then the level is set again to half the median of the smoothed sum along
+that stretch and the edges are found again. Same trial as on 2026-12-16
+(seed 1, 300 noise captures for the thresholds, 60 captures a row, every
+capture found, counted at misfit >= 0.5 over at least 2 pairs). Columns
+are smoothing frames, then tile level (h) or plateau level (p), then the
+edge allowance in frames:
+
+    emitter     snr_db  8h/4  8p/4  12p/4  16h/4  16p/4  16p/6  24p/4
+    450 kbaud      -15     8    13     38     55     55     55     60
+    450 kbaud      -10    60    60     60     60     60     60     60
+    400 kbaud      -15    51    54     58     59     59     59     59
+    400 kbaud      -10    60    60     60     60     60     60     60
+    Bluetooth      -15     4     4      7      5      8      4     15
+    Bluetooth      -10     0     0      2      2      2      1     15
+
+The 8h/4 and 16h/4 columns repeat the 2026-12-16 numbers exactly, so the
+trial is the same. The plateau level alone helps little at 8 frames; the
+smoothing is what joins the long packets. What it does is keep the edges
+of short packets where they are: 366 us packets every slot read with a
+39 frame tile gave a misfit of 1.0 at 16h/4 and 0 at 16p/4, so
+`test_tile_longer_than_the_packet_does_not_stretch_it` passes again.
+16p/4 lifts the Bluetooth flags at -15 dB from 4 to 8 of 60. With a
+6 frame allowance they are back to 4 and the links lose nothing, so the
+new defaults are 16 frames and 6. 24 frames joins Bluetooth packets in
+the same channel and flags a quarter of it. All of this was picked on
+seed 1; the classifier table below is seed 0.
+
+With the allowance at 6 the old tile level passes the 39 frame test as
+well, so a new test pins the plateau: 340 us packets two slots apart read
+with a 98 frame tile, where the tile's mean is about a quarter of the
+packet's level. Five seeds give a misfit of 1.0 on all 7 pairs with the
+tile level and 0 with the plateau level.

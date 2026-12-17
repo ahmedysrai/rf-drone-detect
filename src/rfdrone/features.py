@@ -115,8 +115,15 @@ def slot_lock(iq, n_frames, n_bins, slot_s, fs_hz, nfft=256, k_sigma=5.0,
     return float(np.abs(np.exp(1j * phase).mean())), len(starts)
 
 
-def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, smooth=8,
-                tol_frames=4, nfft=256, k_sigma=5.0, mask_wideband=True):
+def _run_around(above, i):
+    """First and last index of the run of True in above that holds index i."""
+    first = i - int(np.argmin(above[i::-1])) + 1 if not above[:i + 1].all() else 0
+    last = i + int(np.argmin(above[i:])) - 1 if not above[i:].all() else len(above) - 1
+    return first, last
+
+
+def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, smooth=16,
+                tol_frames=6, nfft=256, k_sigma=5.0, mask_wideband=True):
     """Share of burst pairs whose timing a Bluetooth piconet could not have produced.
 
     Bluetooth basic rate is time division duplex on 625 us slots: one packet at a time, and
@@ -134,12 +141,17 @@ def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, s
     emitter's power counts and not only the share in one tile column: bank_detect can pick
     a tile one bin wide on an emitter four bins wide, and in that one column a 2 ms packet
     at -15 dB broke into pieces short enough to fit a 3-slot packet (NOTES.md,
-    2026-12-14). The sum is averaged over smooth frames (102 us by default) rather than
+    2026-12-14). The sum is averaged over smooth frames (205 us by default) rather than
     over a whole tile: a tile longer than the burst would stretch it to the tile's length,
     and a Bluetooth packet read as one 39 frame tile (499 us) would look too long for one
-    slot. With 4 frames, single noisy frames dipped under the level at -15 dB and broke
-    bursts into short pieces. The burst is the stretch around the highest frame, within
-    the strongest tile's frames, over half the sum's mean over those frames. Bursts that touch
+    slot. With fewer frames, noisy frames dipped under the level at -15 dB and broke long
+    bursts into pieces that fit a shorter packet (8 frames, NOTES.md 2026-12-16). The
+    burst is first taken as the stretch around the highest frame, within the strongest
+    tile's frames, over half the sum's mean over those frames, and then again over half
+    the median of the smoothed sum along that first stretch. The second level comes from
+    the packet itself: the tile's mean falls with the share of the tile the packet fills,
+    and at a quarter of the packet's level the ramps of the smoothing put each edge a few
+    frames out (NOTES.md, 2026-12-17). Bursts that touch
     either end of the capture are cut and are left out. Bursts that overlap in time are
     joined into one, as neither a piconet nor a hopping link sends two packets at once:
     one packet could otherwise be counted twice, by two patches that its spectrum or the
@@ -171,9 +183,9 @@ def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, s
         excess = P[:, lo:hi].sum(axis=1) - floor * (hi - lo)
         fine = np.convolve(excess, kernel, mode="same")
         peak = t + int(fine[t:t + n_frames].argmax())
-        above = fine > 0.5 * excess[t:t + n_frames].mean()
-        first = peak - int(np.argmin(above[peak::-1])) + 1 if not above[:peak + 1].all() else 0
-        last = peak + int(np.argmin(above[peak:])) - 1 if not above[peak:].all() else len(P) - 1
+        first, last = _run_around(fine > 0.5 * excess[t:t + n_frames].mean(), peak)
+        if last >= first:
+            first, last = _run_around(fine > 0.5 * np.median(fine[first:last + 1]), peak)
         if first > 0 and last < len(P) - 1:
             bursts.append((first, last))
     merged = []
