@@ -1,0 +1,42 @@
+"""A uniform linear antenna array receiving one emitter, and bearing estimates from it.
+
+Bearing is measured from broadside, in degrees, positive towards the end of the array with
+the higher element numbers. Element 0 is the phase reference.
+"""
+import numpy as np
+
+from rfdrone.noise import complex_noise
+
+C_M_S = 299_792_458.0
+
+
+def ula_steering(n_elements, spacing_m, fc_hz, bearing_deg):
+    """Phase of a plane wave from bearing_deg at each element, relative to element 0.
+
+    A wave from a positive bearing reaches element k earlier than element 0 by
+    k * spacing_m * sin(bearing) / c, so element k leads by 2 pi k d sin(bearing) / lambda.
+    """
+    if n_elements < 1:
+        raise ValueError(f"need at least one element, got {n_elements}")
+    wavelength_m = C_M_S / fc_hz
+    k = np.arange(n_elements)
+    phase = 2 * np.pi * k * spacing_m * np.sin(np.radians(bearing_deg)) / wavelength_m
+    return np.exp(1j * phase)
+
+
+def ula_snapshots(iq, n_elements, spacing_m, fc_hz, bearing_deg, noise_power, rng=None):
+    """Capture of one emitter on every element: an (n_elements, len(iq)) complex array.
+
+    Narrowband model: every element sees the same baseband iq, only turned in phase by the
+    steering vector at fc_hz. That holds while the delay across the array is small next to
+    1 / bandwidth (at most 0.6 ns for 4 elements half a wavelength apart, against 1 us for a
+    1 MHz wide emitter) and the emitter's offset from fc_hz is small next to fc_hz: a
+    channel 8 MHz off at 2.44 GHz changes the phase step by 0.3 %. Each element adds its
+    own receiver noise of noise_power, independent of the others; mutual coupling and
+    gain or phase errors between the channels are not modelled.
+    """
+    rng = np.random.default_rng(rng)
+    iq = np.asarray(iq)
+    a = ula_steering(n_elements, spacing_m, fc_hz, bearing_deg)
+    noise = complex_noise(n_elements * iq.size, noise_power, rng).reshape(n_elements, iq.size)
+    return a[:, None] * iq[None, :] + noise
