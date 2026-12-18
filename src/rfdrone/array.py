@@ -40,3 +40,27 @@ def ula_snapshots(iq, n_elements, spacing_m, fc_hz, bearing_deg, noise_power, rn
     a = ula_steering(n_elements, spacing_m, fc_hz, bearing_deg)
     noise = complex_noise(n_elements * iq.size, noise_power, rng).reshape(n_elements, iq.size)
     return a[:, None] * iq[None, :] + noise
+
+
+def phase_bearing(x, spacing_m, fc_hz):
+    """Bearing from the phase step between neighbouring elements: the interferometer baseline.
+
+    x is (n_elements, n_samples). The phase step is the angle of the sum of x[k + 1] times
+    the conjugate of x[k] over every neighbouring pair and every sample, so one emitter
+    with noise independent per element gives 2 pi d sin(bearing) / lambda plus an error
+    that shrinks with samples and SNR. An inner element's noise enters the two pairs it
+    belongs to with opposite phase error and cancels to first order, so at high SNR n
+    elements err like an interferometer between the two end elements, (n - 1) spacings
+    long, but without its folding: four elements have about a third the error of two.
+    Spacing over half a wavelength folds bearings: only
+    |sin(bearing)| up to lambda / (2 d) can be told apart (lambda at 2 x spacing), and a
+    bearing beyond that reads as another one. Noise can push the step past what the spacing
+    allows; the sine is then clipped to +/-1. Two or more emitters at once give a weighted
+    mix of their steps, which is where subspace methods such as MUSIC come in.
+    """
+    x = np.asarray(x)
+    if x.ndim != 2 or x.shape[0] < 2:
+        raise ValueError(f"need (n_elements >= 2, n_samples) snapshots, got shape {x.shape}")
+    step = np.angle(np.sum(x[1:] * np.conj(x[:-1])))
+    sin_b = step * (C_M_S / fc_hz) / (2 * np.pi * spacing_m)
+    return float(np.degrees(np.arcsin(np.clip(sin_b, -1.0, 1.0))))
