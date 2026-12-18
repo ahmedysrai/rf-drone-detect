@@ -1455,3 +1455,56 @@ and one down, so at this size the new defaults cost it nothing seen. The
 held-out 450 kbaud row has now been looked at for two changes, so it is
 no longer a clean test of the misfit: a fresh held-out link should be
 picked before the misfit changes again.
+
+## 2026-12-18
+
+Start of the bearing part. `src/rfdrone/array.py` puts one emitter on a
+uniform linear array (narrowband plane wave, element 0 as reference,
+independent noise per element), and `phase_bearing` reads the bearing
+from the phase step between neighbouring elements, summed over every
+pair and every sample.
+
+Summing over the pairs does better than averaging three independent
+interferometers. Element 1's noise enters the 0-1 pair and the 1-2 pair
+with opposite phase error, so it cancels to first order, and only the end
+elements' noise is left: at high SNR four elements read like an
+interferometer three spacings long. 5000 trials at 20 dB, 200 samples:
+phase step error 0.0070 rad for two elements and 0.0024 rad for four,
+ratio 2.9 (worked out beforehand as 0.0071 and 0.0024). At low SNR the
+noise times noise terms win and do not cancel, so the gain drops to
+about sqrt(3).
+
+`python experiments/bearing_error.py` (seed 0, 200 captures a row, the
+detection tables' link at 2441 MHz, half wavelength spacing, bearing
+uniform in +/-60 deg, SNR per element in 20 MHz). RMS error in degrees,
+whole 10 ms capture and packet samples only (picked from the
+generator's hop list, so an upper bound on gating):
+
+    elements  snr_db  whole  packets
+           2     -25  49.10    38.13
+           2     -20  25.74    10.41
+           2     -15   4.84     2.37
+           2     -10   1.68     0.89
+           2       0   0.17     0.12
+           4     -25  42.47    31.76
+           4     -20  15.44     4.26
+           4     -15   2.76     1.38
+           4     -10   0.96     0.45
+           4       0   0.09     0.05
+           4      10   0.01     0.01
+
+Four elements beat two by about 1.75 from -15 to -5 dB, the sqrt(3) of
+the noise times noise regime, and by more above. Keeping only the packet
+samples halves the error at low SNR: the link is on a quarter of the
+time, and in this regime the error goes with the square root of the
+noise-only samples summed. The estimate breaks down between -25 and
+-20 dB, where a few captures land far off (four elements at -20 dB:
+RMS 15.4 deg, 90th percentile 14.9). That is right at the detection
+floor (tile at -20 dB, `README.md`), so a link the detector finds may
+not get a usable bearing.
+
+The packet sits in 2 to 3 of the 256 bins, about 1 % of the band, and
+every sample here carries the noise of all 20 MHz. Filtering each
+element to the detected tile's bins and frames before the phase step
+should move the breakdown down by most of that 20 dB. That is the next
+step, then MUSIC on the same filtered snapshots.
