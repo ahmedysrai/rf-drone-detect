@@ -3,7 +3,8 @@
 Finds the control link of a small drone in a 20 MHz wide SDR capture, with
 a Wi-Fi channel on the air in the same band, and tells it apart from
 Bluetooth, the other hopping emitter in the 2.4 GHz band. Estimating its
-bearing with a small antenna array comes next and is not written yet.
+bearing with a small antenna array has a first baseline, a phase
+interferometer (below).
 
 Every capture comes from the simulator in `src/rfdrone`: a frequency
 hopping control link (binary CPFSK packets on a 1 MHz grid, 2 ms dwell,
@@ -203,23 +204,56 @@ of its own. Moving the 400 kbaud row reordered the random draws, so the
 rows after the tuned links are new captures compared with the 2026-12-13
 table. Full tables in `NOTES.md` 2026-12-12 to 2026-12-17.
 
+## Bearing
+
+`src/rfdrone/array.py` puts the emitter on a uniform linear array,
+elements half a wavelength apart at 2441 MHz, each with its own receiver
+noise. The array is simulated as ideal: no coupling between elements and
+no gain or phase mismatch between receiver channels. The baseline
+estimate is a phase interferometer, the phase step between neighbouring
+elements summed over every pair and every sample. Each inner element's
+noise cancels between its two pairs, so four elements have about a third
+of the error of two at high SNR.
+
+RMS bearing error in degrees for the drone link from bearings within
++/-60 deg, 200 captures a row, seed 0. SNR is packet power over noise in
+the whole 20 MHz, per element. "Packets only" keeps the samples the
+generator says hold a packet, so it shows what gating on a perfect
+detection would give.
+
+| elements | samples | -20 dB | -15 dB | -10 dB | 0 dB | 10 dB |
+|---|---|---|---|---|---|---|
+| 2 | whole capture | 25.7 | 4.84 | 1.68 | 0.17 | 0.04 |
+| 2 | packets only | 10.4 | 2.37 | 0.89 | 0.12 | 0.04 |
+| 4 | whole capture | 15.4 | 2.76 | 0.96 | 0.09 | 0.01 |
+| 4 | packets only | 4.26 | 1.38 | 0.45 | 0.05 | 0.01 |
+
+![RMS bearing error against SNR](figures/bearing_error_vs_snr.png)
+
+The estimate breaks down between -25 and -20 dB, right at the detection
+floor, because every sample carries the noise of all 20 MHz while the
+packet fills about 1 % of it. Filtering to the detected tile first is
+the next step, then MUSIC (`NOTES.md` 2026-12-18).
+
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 118 tests, about 20 s
+pytest                                    # 135 tests, about 20 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
+python experiments/bearing_error.py       # bearing error table, about 2 min
 ```
 
-To redraw the figure, install the plot extra and add `--plot`:
+To redraw the figures, install the plot extra and add `--plot`:
 
 ```sh
 pip install -e .[dev,plot]
 python experiments/detection_curves.py --plot figures/detection_vs_snr.png
+python experiments/bearing_error.py --plot figures/bearing_error_vs_snr.png
 ```
 
 The second experiment line gives the off-centre rows and takes about as
@@ -235,10 +269,13 @@ src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width
                          quiet level and side check
 src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter
 src/rfdrone/classify.py  link or Bluetooth from those three
+src/rfdrone/array.py     uniform linear array snapshots and the phase interferometer
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
-                         link_features.py and classify_links.py the classifier's
-figures/                 detection_vs_snr.png, drawn by detection_curves.py --plot
+                         link_features.py and classify_links.py the classifier's;
+                         bearing_error.py the bearing table
+figures/                 detection_vs_snr.png and bearing_error_vs_snr.png, drawn by
+                         detection_curves.py and bearing_error.py with --plot
 NOTES.md                 dated log of what was tried, including what failed
 ```
 
