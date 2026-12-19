@@ -1508,3 +1508,71 @@ every sample here carries the noise of all 20 MHz. Filtering each
 element to the detected tile's bins and frames before the phase step
 should move the breakdown down by most of that 20 dB. That is the next
 step, then MUSIC on the same filtered snapshots.
+
+## 2026-12-19
+
+`cell_snapshots` (`src/rfdrone/array.py`) runs every element through the
+same STFT and keeps the cells where the power, summed over the elements
+and averaged over 16 frames in the same bin, is 3 dB above its median.
+`phase_bearing` then runs on those cells only. The phase step holds in
+each cell because every element is cut into the same frames with the
+same window, so the cells carry the steering phase like the raw samples
+do, without the noise of the bins and frames the packet does not use.
+
+Averaging along time turned out to be needed. A first try kept single cells 10 dB above the
+median, and on a seed 1 trial (60 captures a row) it was worse than the
+whole capture at -20 dB (4 elements, 25.9 deg RMS against 19.2): a
+packet at -20 dB wideband is only a few dB above the noise in any one
+cell, so almost none clear 10 dB and the few that do are mostly noise.
+Same trial with the level set on the average along time:
+
+    smooth frames, level   4 el. -20 dB  4 el. -15 dB  2 el. -20 dB
+    1, 10 dB                      25.94          2.30         33.82
+    8, 3 dB                        1.06          0.36          3.13
+    16, 3 dB                       0.98          0.33          2.35
+    32, 2 dB                       0.88          0.37          1.99
+
+16 frames, 3 dB was kept: 16 frames (205 us) is shorter than a
+Bluetooth one-slot packet, and on noise alone it keeps about 1e-5 of
+the cells for 2 elements (9e-6 over 1e6 noise cells) and none of 1e6
+for 4. 32
+frames at 2 dB is a little better at -20 dB on two elements but longer
+than the shortest packets I want this to work on.
+
+`python experiments/bearing_error.py` (seed 0, 200 captures a row, same
+captures as 12-18: the whole and packet columns are unchanged). RMS
+error in degrees:
+
+    elements  snr_db  whole  packets  cells
+           2     -25  49.10    38.13  47.66
+           2     -20  25.74    10.41   2.16
+           2     -15   4.84     2.37   0.90
+           2     -10   1.68     0.89   0.50
+           2       0   0.17     0.12   0.15
+           2      10   0.04     0.04   0.05
+           4     -25  42.47    31.76  43.60
+           4     -20  15.44     4.26   0.93
+           4     -15   2.76     1.38   0.34
+           4     -10   0.96     0.45   0.18
+           4       0   0.09     0.05   0.05
+           4      10   0.01     0.01   0.02
+
+At -20 dB four elements go from 15.4 deg to 0.93 (90th percentile 14.9
+to 1.6), and from -20 to -5 dB the cells beat even the oracle packet
+gating, by 4.6 to 4.8 times at -20 dB and 1.2 to 1.6 at -5 dB. The
+breakdown is still between -25 and -20 dB: at -25 dB the 16 frame
+average no longer lifts the packet over the level, which matches where
+the tile detector stops finding it. So a link the detector finds now
+gets a usable bearing.
+
+At 5 and 10 dB the cells are a little worse than the whole capture
+(4 elements at 10 dB: 0.02 against 0.01, two elements 0.05 against
+0.04). At high SNR the error comes from signal times noise, and only
+the noise in the packet's own bins enters that, so leaving out the
+other bins gains nothing. What is lost is the window: Hann frames with
+no overlap keep 0.375 of the signal energy. A seed 1 check with frames
+64 samples apart (75 % overlap, 64 frame average) gave 0.009 deg at
+10 dB against 0.012 whole and 0.017 for no overlap, and 0.12 at -10 dB
+against 0.16. Overlapping frames is the next change; the noise-only
+keep rate has to be measured again with it, since overlapped cells are
+no longer independent.

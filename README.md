@@ -219,33 +219,43 @@ RMS bearing error in degrees for the drone link from bearings within
 +/-60 deg, 200 captures a row, seed 0. SNR is packet power over noise in
 the whole 20 MHz, per element. "Packets only" keeps the samples the
 generator says hold a packet, so it shows what gating on a perfect
-detection would give.
+detection would give. "Strong cells" is what the receiver can do on its
+own: `cell_snapshots` runs every element through the same STFT and keeps
+the cells where the power, summed over the elements and averaged over
+16 frames, is 3 dB above the median, and the phase step is taken over
+those cells only.
 
 | elements | samples | -20 dB | -15 dB | -10 dB | 0 dB | 10 dB |
 |---|---|---|---|---|---|---|
 | 2 | whole capture | 25.7 | 4.84 | 1.68 | 0.17 | 0.04 |
 | 2 | packets only | 10.4 | 2.37 | 0.89 | 0.12 | 0.04 |
+| 2 | strong cells | 2.16 | 0.90 | 0.50 | 0.15 | 0.05 |
 | 4 | whole capture | 15.4 | 2.76 | 0.96 | 0.09 | 0.01 |
 | 4 | packets only | 4.26 | 1.38 | 0.45 | 0.05 | 0.01 |
+| 4 | strong cells | 0.93 | 0.34 | 0.18 | 0.05 | 0.02 |
 
 ![RMS bearing error against SNR](figures/bearing_error_vs_snr.png)
 
-The estimate breaks down between -25 and -20 dB, right at the detection
-floor, because every sample carries the noise of all 20 MHz while the
-packet fills about 1 % of it. Filtering to the detected tile first is
-the next step, then MUSIC (`NOTES.md` 2026-12-18).
+On the whole capture every sample carries the noise of all 20 MHz while
+the packet fills about 1 % of it. The strong cells leave most of that
+noise out, so at -20 dB four elements read the bearing to under a degree
+instead of 15. All three still break down between -25 and -20 dB, where
+the packet also drops below the tile detector's floor. At 5 and 10 dB
+the cells are slightly worse than the whole capture, because Hann frames
+without overlap throw away part of the signal (`NOTES.md` 2026-12-19).
+Overlapping frames is the next step, then MUSIC.
 
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 135 tests, about 20 s
+pytest                                    # 142 tests, about 20 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
-python experiments/bearing_error.py       # bearing error table, about 2 min
+python experiments/bearing_error.py       # bearing error table, about 3 min
 ```
 
 To redraw the figures, install the plot extra and add `--plot`:
@@ -264,12 +274,13 @@ long.
 ```
 src/rfdrone/links.py     hopping control link, OFDM burst and Bluetooth generators
 src/rfdrone/noise.py     receiver noise
-src/rfdrone/spectro.py   spectrogram
+src/rfdrone/spectro.py   spectrogram and complex STFT
 src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length,
                          quiet level and side check
 src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter
 src/rfdrone/classify.py  link or Bluetooth from those three
-src/rfdrone/array.py     uniform linear array snapshots and the phase interferometer
+src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells and the
+                         phase interferometer
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's;
