@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from rfdrone.noise import complex_noise
-from rfdrone.spectro import bin_freqs, spectrogram
+from rfdrone.spectro import bin_freqs, spectrogram, stft
 
 
 @pytest.fixture
@@ -31,3 +31,18 @@ def test_hop_sets_frame_count():
     iq = np.zeros(1000, dtype=complex)
     assert spectrogram(iq, 256).shape == (3, 256)
     assert spectrogram(iq, 256, hop=128).shape == (6, 256)
+
+
+def test_stft_cuts_every_channel_the_same_way(rng):
+    x = complex_noise(2 * 3000, 1.0, rng).reshape(2, 3000)
+    X = stft(x, 256, hop=200)
+    assert X.shape == (2, 14, 256)
+    assert np.allclose(X[1], stft(x[1], 256, hop=200))
+    # a channel that is another turned by a fixed phase stays turned by it in every cell
+    assert np.allclose(stft(1j * x[0], 256), 1j * stft(x[0], 256))
+
+
+def test_spectrogram_is_the_stft_power(rng):
+    iq = complex_noise(256 * 5, 1.0, rng)
+    w2 = np.sum(np.hanning(256) ** 2)
+    assert np.allclose(spectrogram(iq, 256), np.abs(stft(iq, 256)) ** 2 / w2)
