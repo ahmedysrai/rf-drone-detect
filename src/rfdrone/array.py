@@ -5,7 +5,9 @@ the higher element numbers. Element 0 is the phase reference.
 """
 import numpy as np
 
+from rfdrone.detect import _moving_mean
 from rfdrone.noise import complex_noise
+from rfdrone.spectro import stft
 
 C_M_S = 299_792_458.0
 
@@ -64,3 +66,34 @@ def phase_bearing(x, spacing_m, fc_hz):
     step = np.angle(np.sum(x[1:] * np.conj(x[:-1])))
     sin_b = step * (C_M_S / fc_hz) / (2 * np.pi * spacing_m)
     return float(np.degrees(np.arcsin(np.clip(sin_b, -1.0, 1.0))))
+
+
+def cell_snapshots(x, nfft=256, smooth=16, keep_db=3.0):
+    """Spectrogram cells where an emitter stands out, as snapshots for a bearing estimate.
+
+    x is (n_elements, n_samples). Every element goes through the same STFT (stft). The
+    power of each cell is summed over the elements and averaged over smooth frames centred
+    on it, in the same bin; cells where that is more than keep_db above its median are
+    kept. Returns the kept cells of every element, (n_elements, n_cells), and the
+    (n_frames, nfft) boolean map of which cells they are.
+
+    A narrowband emitter's steering phase holds in each of its cells, so the result goes
+    straight into phase_bearing, but without the noise of the bins and frames it does not
+    occupy: a packet in 2 to 3 of 256 bins, on for a quarter of the time, leaves out more
+    than 99 % of the noise. A single cell of a weak packet sits near the noise, which is
+    why the level is set on the average along time: 16 frames (205 us at 20 MHz) is
+    shorter than a Bluetooth one-slot packet and much shorter than the control link's
+    packet. The median is the noise floor as long as emitters fill well under half the
+    cells. On noise alone, 3 dB keeps about 1e-5 of the cells for 2 elements and none in
+    1e6 for 4. If no cell clears the level, the single strongest one is kept, so a capture
+    with nothing in it still gives a bearing, a random one.
+    """
+    x = np.asarray(x)
+    if x.ndim != 2:
+        raise ValueError(f"need (n_elements, n_samples) snapshots, got shape {x.shape}")
+    X = stft(x, nfft)
+    p = _moving_mean(np.sum(np.abs(X) ** 2, axis=0), smooth)
+    keep = p > np.median(p) * 10 ** (keep_db / 10)
+    if not keep.any():
+        keep = p == p.max()
+    return X[:, keep], keep

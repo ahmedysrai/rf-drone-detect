@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from rfdrone.array import C_M_S, phase_bearing, ula_snapshots, ula_steering
+from rfdrone.array import C_M_S, cell_snapshots, phase_bearing, ula_snapshots, ula_steering
 
 FC_HZ = 2.441e9
 HALF_WAVE_M = C_M_S / FC_HZ / 2
@@ -99,3 +99,58 @@ def test_wide_spacing_folds_the_bearing():
 def test_phase_bearing_needs_two_elements():
     with pytest.raises(ValueError):
         phase_bearing(np.ones((1, 10)), HALF_WAVE_M, FC_HZ)
+
+
+def _tone_on_array(snr_db, n_elements, bearing_deg, rng, n=256 * 200, bin_=150):
+    """A tone on one spectrogram column, SNR per element over the whole band."""
+    fs_hz, nfft = 20e6, 256
+    f_hz = (bin_ - nfft // 2) * fs_hz / nfft
+    iq = np.sqrt(10 ** (snr_db / 10)) * np.exp(2j * np.pi * f_hz * np.arange(n) / fs_hz)
+    return ula_snapshots(iq, n_elements, HALF_WAVE_M, FC_HZ, bearing_deg, noise_power=1.0,
+                         rng=rng)
+
+
+def test_cell_snapshots_of_a_clean_wave_keep_its_bearing():
+    iq = np.exp(2j * np.pi * np.random.default_rng(6).uniform(size=256 * 20))
+    x = ula_snapshots(iq, 4, HALF_WAVE_M, FC_HZ, -35.0, noise_power=0.0)
+    cells, keep = cell_snapshots(x)
+    assert cells.shape == (4, keep.sum())
+    assert phase_bearing(cells, HALF_WAVE_M, FC_HZ) == pytest.approx(-35.0, abs=1e-9)
+
+
+def test_cell_snapshots_keep_the_tone_and_drop_the_noise():
+    x = _tone_on_array(-10.0, 4, 20.0, np.random.default_rng(7))
+    _, keep = cell_snapshots(x)
+    # -10 dB over 256 bins is +12 dB in the tone's bin, per element, after the Hann
+    # window's 1.8 dB; the window spreads an on-bin tone into the two bins beside it
+    cols = np.nonzero(keep.any(axis=0))[0]
+    assert set(cols) <= {149, 150, 151}
+    assert keep[:, 150].all()
+
+
+def test_cell_snapshots_of_noise_keep_almost_nothing():
+    x = ula_snapshots(np.zeros(256 * 400), 4, HALF_WAVE_M, FC_HZ, 0.0, noise_power=1.0,
+                      rng=np.random.default_rng(8))
+    _, keep = cell_snapshots(x)
+    # 102400 cells; for four elements a 16 frame average of noise almost never clears
+    # 3 dB, so the strongest cell is all that is left
+    assert 1 <= keep.sum() <= 3
+
+
+def test_cells_beat_the_whole_capture_on_a_narrow_emitter():
+    rng = np.random.default_rng(9)
+    whole, cells = [], []
+    for _ in range(40):
+        bearing_deg = rng.uniform(-60, 60)
+        x = _tone_on_array(-20.0, 4, bearing_deg, rng)
+        whole.append(phase_bearing(x, HALF_WAVE_M, FC_HZ) - bearing_deg)
+        cells.append(phase_bearing(cell_snapshots(x)[0], HALF_WAVE_M, FC_HZ) - bearing_deg)
+    # +2.3 dB per cell in the tone's bin: single cells often fall short of the level, the
+    # 16 frame average over four elements clears it, and the bins kept carry a few 256ths
+    # of the noise (seed 9: 4.5 deg RMS for the whole capture, 0.7 for the cells)
+    assert np.sqrt(np.mean(np.square(cells))) < np.sqrt(np.mean(np.square(whole))) / 4
+
+
+def test_cell_snapshots_need_a_two_dimensional_array():
+    with pytest.raises(ValueError):
+        cell_snapshots(np.zeros(1024))
