@@ -151,6 +151,21 @@ def test_cells_beat_the_whole_capture_on_a_narrow_emitter():
     assert np.sqrt(np.mean(np.square(cells))) < np.sqrt(np.mean(np.square(whole))) / 4
 
 
+def test_overlapped_frames_use_more_of_the_signal():
+    rng = np.random.default_rng(10)
+    apart, overlapped = [], []
+    for _ in range(100):
+        bearing_deg = rng.uniform(-60, 60)
+        x = _tone_on_array(10.0, 4, bearing_deg, rng, n=256 * 100)
+        cells = cell_snapshots(x, hop=256, smooth=16)[0]
+        apart.append(phase_bearing(cells, HALF_WAVE_M, FC_HZ) - bearing_deg)
+        overlapped.append(phase_bearing(cell_snapshots(x)[0], HALF_WAVE_M, FC_HZ) - bearing_deg)
+    # Hann frames end to end weight the middle of each frame and nearly drop its edges; a
+    # quarter frame apart every sample counts the same. Seeds 10 to 15 gave 0.60 to 0.74
+    # of the error of frames end to end
+    assert np.sqrt(np.mean(np.square(overlapped))) < 0.85 * np.sqrt(np.mean(np.square(apart)))
+
+
 def test_cell_snapshots_need_a_two_dimensional_array():
     with pytest.raises(ValueError):
         cell_snapshots(np.zeros(1024))
