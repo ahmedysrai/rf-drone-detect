@@ -1576,3 +1576,67 @@ no overlap keep 0.375 of the signal energy. A seed 1 check with frames
 against 0.16. Overlapping frames is the next change; the noise-only
 keep rate has to be measured again with it, since overlapped cells are
 no longer independent.
+
+## 2026-12-20
+
+`cell_snapshots` now cuts frames 64 samples apart (75 % overlap) and
+averages over 64 frames, the same 205 us as 16 frames end to end. Hann
+frames laid end to end weight the middle of each frame and nearly drop
+its edges; a quarter frame apart the windows add up to a constant.
+
+Seed 1 trial first, 60 captures a row, three settings on the same
+captures (hop in samples, average in frames). RMS error in degrees:
+
+    elements  snr_db  256/16   128/32   64/64
+           2     -20   2.18     1.48     1.39
+           2     -15   0.89     0.58     0.58
+           2     -10   0.52     0.32     0.30
+           2       0   0.16     0.099    0.093
+           2      10   0.052    0.031    0.029
+           4     -20   1.00     0.77     0.71
+           4     -15   0.30     0.21     0.22
+           4     -10   0.17     0.11     0.11
+           4       0   0.050    0.033    0.032
+           4      10   0.016    0.011    0.010
+
+Most of the gain comes with half overlap; a quarter frame is a little
+better again and was kept.
+
+Overlapped cells are not independent, so the noise-only keep rate was
+measured again: 6 noise captures of 10 ms per row, cells over the median
+by more than the level, with no fallback cell counted.
+
+    hop/avg  elements  cells    1.5 dB   2 dB     2.5 dB   3 dB
+    256/16          2  1.2e6    2.0e-2   2.5e-3   1.8e-4   3.3e-6
+    256/16          4  1.2e6    2.1e-3   4.1e-5   0        0
+    64/64           2  4.8e6    1.7e-3   4.7e-5   6.3e-7   0
+    64/64           4  4.8e6    9.6e-6   0        0        0
+
+The overlapped average is steadier, which fits the window no longer
+throwing away the frame edges: the same 205 us averages more of the
+noise. So 3 dB is further into the tail than before, and 2 dB
+would now keep about what 3 dB kept on end to end frames for 2
+elements. Lowering the level could help at -20 dB; not tried yet, one
+change at a time.
+
+`python experiments/bearing_error.py` (seed 0, 200 captures a row, same
+captures as 12-18 and 12-19; whole and packet columns unchanged). Strong
+cells column, RMS degrees, before and after:
+
+    elements  snr_db  12-19   12-20
+           2     -20   2.16    1.51
+           2     -15   0.90    0.64
+           2     -10   0.50    0.36
+           2       0   0.15    0.10
+           2      10   0.05    0.04
+           4     -20   0.93    0.62
+           4     -15   0.34    0.25
+           4     -10   0.18    0.12
+           4       0   0.05    0.03
+           4      10   0.02    0.01
+
+The cells are now at or below the whole capture at every SNR (at 10 dB
+both are 0.04 for two elements and 0.01 for four), so the high SNR loss
+noted on 12-19 is gone. Breakdown is unchanged between -25 and -20 dB.
+The table takes about 8 minutes now against 3, from four times the
+frames.

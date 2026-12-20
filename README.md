@@ -222,17 +222,18 @@ generator says hold a packet, so it shows what gating on a perfect
 detection would give. "Strong cells" is what the receiver can do on its
 own: `cell_snapshots` runs every element through the same STFT and keeps
 the cells where the power, summed over the elements and averaged over
-16 frames, is 3 dB above the median, and the phase step is taken over
-those cells only.
+205 us, is 3 dB above the median, and the phase step is taken over
+those cells only. Its frames overlap by three quarters, so every sample
+of the packet counts the same.
 
 | elements | samples | -20 dB | -15 dB | -10 dB | 0 dB | 10 dB |
 |---|---|---|---|---|---|---|
 | 2 | whole capture | 25.7 | 4.84 | 1.68 | 0.17 | 0.04 |
 | 2 | packets only | 10.4 | 2.37 | 0.89 | 0.12 | 0.04 |
-| 2 | strong cells | 2.16 | 0.90 | 0.50 | 0.15 | 0.05 |
+| 2 | strong cells | 1.51 | 0.64 | 0.36 | 0.10 | 0.04 |
 | 4 | whole capture | 15.4 | 2.76 | 0.96 | 0.09 | 0.01 |
 | 4 | packets only | 4.26 | 1.38 | 0.45 | 0.05 | 0.01 |
-| 4 | strong cells | 0.93 | 0.34 | 0.18 | 0.05 | 0.02 |
+| 4 | strong cells | 0.62 | 0.25 | 0.12 | 0.03 | 0.01 |
 
 ![RMS bearing error against SNR](figures/bearing_error_vs_snr.png)
 
@@ -240,22 +241,22 @@ On the whole capture every sample carries the noise of all 20 MHz while
 the packet fills about 1 % of it. The strong cells leave most of that
 noise out, so at -20 dB four elements read the bearing to under a degree
 instead of 15. All three still break down between -25 and -20 dB, where
-the packet also drops below the tile detector's floor. At 5 and 10 dB
-the cells are slightly worse than the whole capture, because Hann frames
-without overlap throw away part of the signal (`NOTES.md` 2026-12-19).
-Overlapping frames is the next step, then MUSIC.
+the packet also drops below the tile detector's floor. At high SNR the
+cells match the whole capture rather than beat it, since there the error
+comes from the noise in the packet's own bins (`NOTES.md` 2026-12-19
+and 2026-12-20). MUSIC on the same cells is the next step.
 
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 142 tests, about 20 s
+pytest                                    # 143 tests, about 20 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
-python experiments/bearing_error.py       # bearing error table, about 3 min
+python experiments/bearing_error.py       # bearing error table, about 8 min
 ```
 
 To redraw the figures, install the plot extra and add `--plot`:
