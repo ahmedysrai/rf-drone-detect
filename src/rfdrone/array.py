@@ -17,12 +17,14 @@ def ula_steering(n_elements, spacing_m, fc_hz, bearing_deg):
 
     A wave from a positive bearing reaches element k earlier than element 0 by
     k * spacing_m * sin(bearing) / c, so element k leads by 2 pi k d sin(bearing) / lambda.
+    For an array of bearings the result is (n_elements, *bearing shape), one column each.
     """
     if n_elements < 1:
         raise ValueError(f"need at least one element, got {n_elements}")
     wavelength_m = C_M_S / fc_hz
     k = np.arange(n_elements)
-    phase = 2 * np.pi * k * spacing_m * np.sin(np.radians(bearing_deg)) / wavelength_m
+    phase = 2 * np.pi * spacing_m * np.multiply.outer(k, np.sin(np.radians(bearing_deg)))
+    phase /= wavelength_m
     return np.exp(1j * phase)
 
 
@@ -100,3 +102,74 @@ def cell_snapshots(x, nfft=256, hop=64, smooth=64, keep_db=3.0):
     if not keep.any():
         keep = p == p.max()
     return X[:, keep], keep
+
+
+def music_spectrum(x, spacing_m, fc_hz, n_sources=1, bearings_deg=None):
+    """MUSIC pseudo-spectrum of the snapshots x over bearings_deg (default -90 to 90 by 0.5).
+
+    x is (n_elements, n_snapshots). The spatial covariance x x^H / n_snapshots has
+    n_sources eigenvectors that span the emitters' steering vectors, and the rest, the
+    noise subspace, are at right angles to every one of them when the noise is white and
+    the same on every element. The pseudo-spectrum is 1 over the squared length of the
+    steering vector at each bearing projected on the noise subspace, so it peaks where a
+    steering vector lies in the signal subspace. Unlike phase_bearing, two emitters on at
+    the same time each get their own peak, as long as n_sources is right, there are more
+    elements than emitters and their signals are not coherent (a reflection of the same
+    signal fills one dimension, not two).
+    Returns (bearings_deg, spectrum), the spectrum scaled to a peak of 1.
+    """
+    x = np.asarray(x)
+    if x.ndim != 2:
+        raise ValueError(f"need (n_elements, n_snapshots) snapshots, got shape {x.shape}")
+    if not 1 <= n_sources < x.shape[0]:
+        raise ValueError(f"need 1 <= n_sources < n_elements ({x.shape[0]}), got {n_sources}")
+    if bearings_deg is None:
+        bearings_deg = np.arange(-90.0, 90.25, 0.5)
+    bearings_deg = np.asarray(bearings_deg, dtype=float)
+    p = 1 / _noise_projection(_noise_subspace(x, n_sources), x.shape[0], spacing_m, fc_hz,
+                              bearings_deg)
+    return bearings_deg, p / p.max()
+
+
+def music_bearings(x, spacing_m, fc_hz, n_sources=1, step_deg=0.5):
+    """Bearings of the n_sources strongest peaks of the MUSIC pseudo-spectrum, ascending.
+
+    The spectrum is scanned every step_deg from -90 to 90, then each peak is narrowed by
+    scanning 2 x step_deg around it at a twentieth of the step, three times, so the result
+    sits within step_deg / 8000 of the true maximum. A peak too weak to stand out between
+    its neighbours on the first grid is missed, which is why the first grid should be finer
+    than the peaks are wide (a 4 element array half a wavelength apart has peaks a few
+    degrees wide at 0 dB, narrower as SNR rises). Fewer than n_sources bearings come back
+    when the spectrum has fewer peaks.
+    """
+    x = np.asarray(x)
+    grid, p = music_spectrum(x, spacing_m, fc_hz, n_sources,
+                             np.arange(-90.0, 90.0 + step_deg / 2, step_deg))
+    left = np.concatenate([[-np.inf], p[:-1]])
+    right = np.concatenate([p[1:], [-np.inf]])
+    peaks = np.nonzero((p >= left) & (p > right))[0]
+    peaks = peaks[np.argsort(p[peaks])[::-1][:n_sources]]
+
+    en = _noise_subspace(x, n_sources)
+    found = []
+    for b in grid[peaks]:
+        width = step_deg
+        for _ in range(3):
+            fine = np.clip(np.linspace(b - width, b + width, 41), -90.0, 90.0)
+            b = fine[np.argmin(_noise_projection(en, x.shape[0], spacing_m, fc_hz, fine))]
+            width /= 20
+        found.append(float(b))
+    return np.sort(found)
+
+
+def _noise_subspace(x, n_sources):
+    """Eigenvectors of the spatial covariance of x past the n_sources largest."""
+    r = x @ x.conj().T / x.shape[1]
+    _, vecs = np.linalg.eigh(r)  # eigenvalues ascending
+    return vecs[:, : x.shape[0] - n_sources]
+
+
+def _noise_projection(en, n_elements, spacing_m, fc_hz, bearings_deg):
+    """Squared length of each bearing's steering vector projected on the columns of en."""
+    a = ula_steering(n_elements, spacing_m, fc_hz, bearings_deg)
+    return np.sum(np.abs(en.conj().T @ a) ** 2, axis=0)

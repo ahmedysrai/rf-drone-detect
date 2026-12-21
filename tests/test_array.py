@@ -1,7 +1,15 @@
 import numpy as np
 import pytest
 
-from rfdrone.array import C_M_S, cell_snapshots, phase_bearing, ula_snapshots, ula_steering
+from rfdrone.array import (
+    C_M_S,
+    cell_snapshots,
+    music_bearings,
+    music_spectrum,
+    phase_bearing,
+    ula_snapshots,
+    ula_steering,
+)
 
 FC_HZ = 2.441e9
 HALF_WAVE_M = C_M_S / FC_HZ / 2
@@ -29,6 +37,12 @@ def test_one_wavelength_spacing_cannot_tell_two_bearings_apart():
     alias_deg = np.degrees(np.arcsin(np.sin(np.radians(40.0)) - 1))
     a = ula_steering(4, 2 * HALF_WAVE_M, FC_HZ, 40.0)
     assert np.allclose(a, ula_steering(4, 2 * HALF_WAVE_M, FC_HZ, alias_deg))
+
+
+def test_steering_for_several_bearings_has_a_column_each():
+    a = ula_steering(4, HALF_WAVE_M, FC_HZ, np.array([-20.0, 0.0, 30.0]))
+    assert a.shape == (4, 3)
+    assert np.allclose(a[:, 2], ula_steering(4, HALF_WAVE_M, FC_HZ, 30.0))
 
 
 def test_needs_an_element():
@@ -169,3 +183,44 @@ def test_overlapped_frames_use_more_of_the_signal():
 def test_cell_snapshots_need_a_two_dimensional_array():
     with pytest.raises(ValueError):
         cell_snapshots(np.zeros(1024))
+
+
+def _two_emitters(bearings_deg, noise_power, rng, n=2000):
+    """Two independent unit power emitters on a 4 element array."""
+    x = 0
+    for b in bearings_deg:
+        iq = np.exp(2j * np.pi * rng.uniform(size=n))
+        x = x + ula_snapshots(iq, 4, HALF_WAVE_M, FC_HZ, b, noise_power=0.0)
+    return x + ula_snapshots(np.zeros(n), 4, HALF_WAVE_M, FC_HZ, 0.0, noise_power, rng)
+
+
+@pytest.mark.parametrize("bearing_deg", [-71.03, -0.2, 12.345, 58.9])
+def test_music_reads_a_clean_wave_between_grid_points(bearing_deg):
+    iq = np.exp(2j * np.pi * np.random.default_rng(11).uniform(size=200))
+    x = ula_snapshots(iq, 4, HALF_WAVE_M, FC_HZ, bearing_deg, noise_power=0.0)
+    # 0.5 deg grid narrowed three times by 20: within 0.5 / 8000 deg
+    assert music_bearings(x, HALF_WAVE_M, FC_HZ) == pytest.approx([bearing_deg], abs=1e-4)
+
+
+def test_music_spectrum_peaks_at_the_emitter():
+    x = _two_emitters([-25.0], 0.1, np.random.default_rng(12))
+    grid, p = music_spectrum(x, HALF_WAVE_M, FC_HZ)
+    assert p.max() == 1.0
+    assert grid[np.argmax(p)] == pytest.approx(-25.0, abs=0.5)
+
+
+def test_music_separates_two_emitters_that_fool_the_interferometer():
+    x = _two_emitters([-10.0, 15.0], 0.1, np.random.default_rng(13))
+    assert music_bearings(x, HALF_WAVE_M, FC_HZ, n_sources=2) == pytest.approx(
+        [-10.0, 15.0], abs=0.5)
+    # the phase step of two equal emitters reads somewhere between them, near neither
+    b = phase_bearing(x, HALF_WAVE_M, FC_HZ)
+    assert -5.0 < b < 10.0
+
+
+def test_music_needs_more_elements_than_sources():
+    x = np.ones((3, 10), dtype=complex)
+    with pytest.raises(ValueError):
+        music_spectrum(x, HALF_WAVE_M, FC_HZ, n_sources=3)
+    with pytest.raises(ValueError):
+        music_bearings(x, HALF_WAVE_M, FC_HZ, n_sources=0)
