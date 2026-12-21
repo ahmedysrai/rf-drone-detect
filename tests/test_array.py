@@ -224,3 +224,16 @@ def test_music_needs_more_elements_than_sources():
         music_spectrum(x, HALF_WAVE_M, FC_HZ, n_sources=3)
     with pytest.raises(ValueError):
         music_bearings(x, HALF_WAVE_M, FC_HZ, n_sources=0)
+
+
+def test_two_element_music_is_the_interferometer():
+    # with two elements and one source, the noise eigenvector is at right angles to the
+    # principal one, whose phase step is the angle of the cross term x[1] x[0]^H: the
+    # same number phase_bearing takes
+    rng = np.random.default_rng(15)
+    for _ in range(20):
+        bearing_deg = rng.uniform(-60, 60)
+        iq = np.exp(2j * np.pi * rng.uniform(size=300))
+        x = ula_snapshots(iq, 2, HALF_WAVE_M, FC_HZ, bearing_deg, noise_power=1.0, rng=rng)
+        assert music_bearings(x, HALF_WAVE_M, FC_HZ)[0] == pytest.approx(
+            phase_bearing(x, HALF_WAVE_M, FC_HZ), abs=1e-3)
