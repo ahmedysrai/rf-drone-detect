@@ -224,7 +224,8 @@ own: `cell_snapshots` runs every element through the same STFT and keeps
 the cells where the power, summed over the elements and averaged over
 205 us, is 3 dB above the median, and the phase step is taken over
 those cells only. Its frames overlap by three quarters, so every sample
-of the packet counts the same.
+of the packet counts the same. "MUSIC" runs `music_bearings` with one
+source on the same cells.
 
 | elements | samples | -20 dB | -15 dB | -10 dB | 0 dB | 10 dB |
 |---|---|---|---|---|---|---|
@@ -233,7 +234,9 @@ of the packet counts the same.
 | 2 | strong cells | 1.51 | 0.64 | 0.36 | 0.10 | 0.04 |
 | 4 | whole capture | 15.4 | 2.76 | 0.96 | 0.09 | 0.01 |
 | 4 | packets only | 4.26 | 1.38 | 0.45 | 0.05 | 0.01 |
+| 2 | MUSIC on strong cells | 1.51 | 0.64 | 0.36 | 0.10 | 0.04 |
 | 4 | strong cells | 0.62 | 0.25 | 0.12 | 0.03 | 0.01 |
+| 4 | MUSIC on strong cells | 0.47 | 0.20 | 0.12 | 0.03 | 0.01 |
 
 ![RMS bearing error against SNR](figures/bearing_error_vs_snr.png)
 
@@ -244,19 +247,28 @@ instead of 15. All three still break down between -25 and -20 dB, where
 the packet also drops below the tile detector's floor. At high SNR the
 cells match the whole capture rather than beat it, since there the error
 comes from the noise in the packet's own bins (`NOTES.md` 2026-12-19
-and 2026-12-20). MUSIC on the same cells is the next step.
+and 2026-12-20).
+
+With two elements MUSIC and the interferometer give the same bearing:
+the principal eigenvector's phase step is the angle of the one cross
+term the interferometer uses. With four, MUSIC is a little better from
+-20 to -15 dB, where the interferometer's noise x noise terms grow, and
+level above. It cannot move the breakdown, which comes from the cells
+being noise. What MUSIC adds is two emitters at once: each gets its own
+peak, where the phase step reads a mix of the two (`NOTES.md`
+2026-12-21).
 
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 143 tests, about 20 s
+pytest                                    # 152 tests, about 20 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
-python experiments/bearing_error.py       # bearing error table, about 8 min
+python experiments/bearing_error.py       # bearing error table, about 10 min
 ```
 
 To redraw the figures, install the plot extra and add `--plot`:
@@ -280,8 +292,8 @@ src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width
                          quiet level and side check
 src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter
 src/rfdrone/classify.py  link or Bluetooth from those three
-src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells and the
-                         phase interferometer
+src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells, the
+                         phase interferometer and MUSIC
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's;

@@ -1640,3 +1640,57 @@ both are 0.04 for two elements and 0.01 for four), so the high SNR loss
 noted on 12-19 is gone. Breakdown is unchanged between -25 and -20 dB.
 The table takes about 8 minutes now against 3, from four times the
 frames.
+
+## 2026-12-21
+
+MUSIC on the strong cells. `music_spectrum` takes the covariance of the
+kept cells across the elements, splits off the noise subspace (every
+eigenvector past the number of sources) and scans 1 over the steering
+vector's projection on it; `music_bearings` scans every 0.5 deg and
+narrows the peak three times by 20. With one source it is run on exactly
+the cells the interferometer column uses, so the two columns differ only
+in the estimator.
+
+Seed 1 trial first, 60 captures a row:
+
+    elements  snr_db  cells   music
+           2     -20   1.82    1.82
+           2     -15   0.55    0.55
+           2       0   0.12    0.12
+           4     -20   0.57    0.41
+           4     -15   0.34    0.27
+           4     -10   0.12    0.12
+           4       0   0.04    0.03
+
+The two element rows are the same to every digit. That is expected once
+written out: with two elements the noise eigenvector is at right angles
+to the principal one, and the principal one's phase step is the angle of
+the cross term, which is what `phase_bearing` takes. Now a test
+(`test_two_element_music_is_the_interferometer`).
+
+With four elements MUSIC is better at low SNR and about level at high.
+At high SNR the interferometer reads like the two end elements, a phase
+slope from 2 of 4 points; a fit over all four would have sqrt(5 / 4.5),
+about 5 %, less error, below what 200 captures can show. At low SNR the
+interferometer's noise x noise terms come in (2026-12-18) and the
+eigenvector of the covariance holds up better.
+
+`python experiments/bearing_error.py` (seed 0, 200 captures a row, same
+captures as 12-18 to 12-20; the other three columns repeat 12-20). RMS
+degrees, four elements:
+
+    snr_db   cells   music
+       -25   40.95   40.51
+       -20    0.62    0.47
+       -15    0.25    0.20
+       -10    0.12    0.12
+        -5    0.06    0.06
+         0    0.03    0.03
+        10    0.01    0.01
+
+Breakdown is unchanged between -25 and -20 dB: MUSIC cannot help when
+the cells it is given are noise. For one emitter MUSIC is a small gain
+at -20 to -15 dB. Where it should matter is two emitters at once, where
+the interferometer reads a weighted mix (unit test with two emitters 25
+deg apart: MUSIC within 0.5 deg of both, the phase step between them).
+That case is not in the table yet.
