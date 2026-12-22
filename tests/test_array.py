@@ -10,6 +10,7 @@ from rfdrone.array import (
     ula_snapshots,
     ula_steering,
 )
+from rfdrone.links import fhss_control
 
 FC_HZ = 2.441e9
 HALF_WAVE_M = C_M_S / FC_HZ / 2
@@ -237,3 +238,24 @@ def test_two_element_music_is_the_interferometer():
         x = ula_snapshots(iq, 2, HALF_WAVE_M, FC_HZ, bearing_deg, noise_power=1.0, rng=rng)
         assert music_bearings(x, HALF_WAVE_M, FC_HZ)[0] == pytest.approx(
             phase_bearing(x, HALF_WAVE_M, FC_HZ), abs=1e-3)
+
+
+def test_music_finds_two_hopping_links_through_the_strong_cells():
+    fs_hz = 20e6
+    link = {"channels_hz": np.arange(-8, 9) * 1e6, "dwell_s": 2e-3, "packet_s": 0.5e-3,
+            "sym_rate_hz": 250e3, "dev_hz": 50e3}
+    a, _ = fhss_control(fs_hz, 10e-3, rng=16, **link)
+    b, _ = fhss_control(fs_hz, 10e-3, rng=17, **link)
+    x = ula_snapshots(a, 4, HALF_WAVE_M, FC_HZ, -30.0, noise_power=1.0, rng=18)
+    x += ula_snapshots(b, 4, HALF_WAVE_M, FC_HZ, 10.0, noise_power=0.0)
+    cells, _ = cell_snapshots(x)
+    assert music_bearings(cells, HALF_WAVE_M, FC_HZ, n_sources=2) == pytest.approx(
+        [-30.0, 10.0], abs=0.5)
+
+
+def test_music_told_one_source_too_many_keeps_the_real_ones():
+    x = _two_emitters([-10.0, 15.0], 0.1, np.random.default_rng(19))
+    found = music_bearings(x, HALF_WAVE_M, FC_HZ, n_sources=3)
+    # one noise vector is left; both steering vectors are still at right angles to it
+    for b in (-10.0, 15.0):
+        assert np.min(np.abs(found - b)) < 0.5
