@@ -1694,3 +1694,57 @@ at -20 to -15 dB. Where it should matter is two emitters at once, where
 the interferometer reads a weighted mix (unit test with two emitters 25
 deg apart: MUSIC within 0.5 deg of both, the phase step between them).
 That case is not in the table yet.
+
+## 2026-12-22
+
+Two emitters at once, four elements: the drone link plus either a second
+link or Bluetooth in every slot, at a known separation. The estimators
+get all the strong cells of the capture, both emitters' together.
+An emitter counts as found when a bearing lands within 2 deg of it.
+`python experiments/two_emitters.py --jobs 4` (seed 0, 100 captures a
+row, new captures). Share of captures with both found by MUSIC told
+there are two sources:
+
+    second     link_db  2nd_db   5 deg  10 deg  20 deg  40 deg
+    link           -15     -15    0.05    0.67    1.00    1.00
+    link           -10     -10    0.20    0.96    1.00    1.00
+    link             0       0    0.90    1.00    1.00    1.00
+    link           -10       0    0.36    0.99    1.00    1.00
+    bluetooth      -15     -15    0.01    0.39    0.92    1.00
+    bluetooth      -10     -10    0.06    0.82    0.99    1.00
+    bluetooth        0       0    0.90    1.00    1.00    1.00
+    bluetooth      -10       0    0.32    0.94    1.00    1.00
+
+The interferometer never finds the drone link when the other emitter is
+a link, equal or 10 dB stronger, at any separation. With Bluetooth 5 deg
+away it does in 0.62 to 0.94 of captures at equal power. Bluetooth has
+only about a quarter of its packets inside the 20 MHz, so the mix leans
+to the link, and at 5 deg a small lean is inside the 2 deg limit; at
+20 deg it is 0.02 or less.
+
+MUSIC with the wrong number of sources:
+
+* Told one with two there, it is about as bad as the interferometer, and
+  nothing in the answer says so. It does find the link in 0.78 to 0.94
+  of captures with Bluetooth 40 deg away at equal power.
+* Told three with two there, it finds both a little less often from 10
+  deg up (0.78 instead of 0.96 for two links 10 deg apart at -10 dB) and
+  returns one or more bearings that belong to nothing. At 5 deg and low
+  SNR it finds both more often than when told two (0.37 against 0.20 for
+  two links at -10 dB), maybe only because a third bearing is one more
+  chance to land within 2 deg.
+* Told two with only the link there, it finds the link every time and
+  adds one bearing that belongs to nothing, every time.
+
+So a count that is too high costs a false bearing and a count that is
+too low loses the emitter. The number of sources has to come from the
+data. In the seed 1 trial (60 captures a row) the covariance eigenvalues
+looked usable for that. Relative to the smallest one, in dB:
+
+    link alone, -10 dB               14.0   0.5   0.3
+    two links, -10 dB, 5 deg         13.8   1.5   0.2
+    two links, -10 dB, 10 deg        13.5   4.2   0.2
+    two links, -10 dB, 20 deg        12.6   8.3   0.2
+
+In these rows the second eigenvalue stands out where MUSIC can separate
+the two, and is close to the noise where it cannot.

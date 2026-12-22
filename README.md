@@ -258,17 +258,41 @@ being noise. What MUSIC adds is two emitters at once: each gets its own
 peak, where the phase step reads a mix of the two (`NOTES.md`
 2026-12-21).
 
+`experiments/two_emitters.py` measures that with four elements: the drone
+link and a second emitter, both on the same strong cells. The numbers
+are the share of captures where a bearing comes back within 2 deg of
+both, MUSIC told to look for two sources, 100 captures a cell, seed 0.
+
+| second emitter | link SNR | its SNR | 5 deg apart | 10 deg | 20 deg | 40 deg |
+|---|---|---|---|---|---|---|
+| another link | -15 dB | -15 dB | 0.05 | 0.67 | 1.00 | 1.00 |
+| another link | -10 dB | -10 dB | 0.20 | 0.96 | 1.00 | 1.00 |
+| another link | 0 dB | 0 dB | 0.90 | 1.00 | 1.00 | 1.00 |
+| another link | -10 dB | 0 dB | 0.36 | 0.99 | 1.00 | 1.00 |
+| Bluetooth | -15 dB | -15 dB | 0.01 | 0.39 | 0.92 | 1.00 |
+| Bluetooth | -10 dB | -10 dB | 0.06 | 0.82 | 0.99 | 1.00 |
+| Bluetooth | 0 dB | 0 dB | 0.90 | 1.00 | 1.00 | 1.00 |
+| Bluetooth | -10 dB | 0 dB | 0.32 | 0.94 | 1.00 | 1.00 |
+
+The interferometer finds the drone link in none of the captures with a
+second link, at any of these separations. MUSIC is told the number of
+sources here; the receiver does not work it out yet. Told one when there
+are two, it mostly finds neither or only the stronger one. Told one too
+many, it returns an extra bearing where there is no emitter, in every
+capture with the link alone (`NOTES.md` 2026-12-22).
+
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 152 tests, about 20 s
+pytest                                    # 154 tests, about 20 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
 python experiments/bearing_error.py       # bearing error table, about 10 min
+python experiments/two_emitters.py --jobs 4  # two emitters at once, about 4 min on 4 cores
 ```
 
 To redraw the figures, install the plot extra and add `--plot`:
@@ -297,7 +321,8 @@ src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells, the
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's;
-                         bearing_error.py the bearing table
+                         bearing_error.py the bearing table;
+                         two_emitters.py the one with a second emitter
 figures/                 detection_vs_snr.png and bearing_error_vs_snr.png, drawn by
                          detection_curves.py and bearing_error.py with --plot
 NOTES.md                 dated log of what was tried, including what failed
