@@ -4,6 +4,7 @@ import pytest
 from rfdrone.array import (
     C_M_S,
     cell_snapshots,
+    count_sources,
     music_bearings,
     music_spectrum,
     phase_bearing,
@@ -259,3 +260,51 @@ def test_music_told_one_source_too_many_keeps_the_real_ones():
     # one noise vector is left; both steering vectors are still at right angles to it
     for b in (-10.0, 15.0):
         assert np.min(np.abs(found - b)) < 0.5
+
+
+@pytest.mark.parametrize("bearings_deg", [[], [20.0], [-10.0, 15.0], [-40.0, 0.0, 35.0]])
+def test_count_sources_on_independent_snapshots(bearings_deg):
+    rng = np.random.default_rng(20)
+    counts = [count_sources(_two_emitters(bearings_deg, 1.0, rng)) for _ in range(20)]
+    assert counts == [len(bearings_deg)] * 20
+
+
+def test_count_sources_needs_the_overlap_of_repeated_snapshots():
+    # the same snapshot four times over leaves the covariance as it was and adds nothing
+    # to tell noise from an emitter by
+    rng = np.random.default_rng(21)
+    raw, corrected = [], []
+    for _ in range(100):
+        x = _two_emitters([], 1.0, rng, n=100)
+        repeated = np.repeat(x, 4, axis=1)
+        assert count_sources(repeated, overlap=4) == count_sources(x)
+        raw.append(count_sources(repeated) > 0)
+        corrected.append(count_sources(repeated, overlap=4) > 0)
+    # seed 21: emitters seen in noise alone in 30 of 100 without the overlap
+    assert np.mean(raw) > 0.15
+    assert np.mean(corrected) <= 0.02
+
+
+def test_count_sources_through_the_strong_cells():
+    fs_hz = 20e6
+    link = {"channels_hz": np.arange(-8, 9) * 1e6, "dwell_s": 2e-3, "packet_s": 0.5e-3,
+            "sym_rate_hz": 250e3, "dev_hz": 50e3}
+    a, _ = fhss_control(fs_hz, 10e-3, rng=22, **link)
+    b, _ = fhss_control(fs_hz, 10e-3, rng=23, **link)
+    amp = 10 ** (-10 / 20)
+    x = ula_snapshots(amp * a, 4, HALF_WAVE_M, FC_HZ, -5.0, noise_power=1.0, rng=24)
+    assert count_sources(cell_snapshots(x)[0], overlap=4) == 1
+    x += ula_snapshots(amp * b, 4, HALF_WAVE_M, FC_HZ, 5.0, noise_power=0.0)
+    assert count_sources(cell_snapshots(x)[0], overlap=4) == 2
+
+
+def test_count_sources_of_a_noiseless_wave_is_one():
+    iq = np.exp(2j * np.pi * np.random.default_rng(25).uniform(size=200))
+    x = ula_snapshots(iq, 4, HALF_WAVE_M, FC_HZ, 30.0, noise_power=0.0)
+    assert count_sources(x) == 1
+
+
+def test_count_sources_refuses_too_few_snapshots():
+    x = np.ones((4, 12), dtype=complex)
+    with pytest.raises(ValueError):
+        count_sources(x, overlap=4)

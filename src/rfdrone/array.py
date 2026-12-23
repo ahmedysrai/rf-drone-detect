@@ -162,6 +162,42 @@ def music_bearings(x, spacing_m, fc_hz, n_sources=1, step_deg=0.5):
     return np.sort(found)
 
 
+def count_sources(x, overlap=1):
+    """Number of emitters in the snapshots x, 0 to n_elements - 1, by minimum description length.
+
+    x is (n_elements, n_snapshots). With k emitters and white noise the smallest
+    n_elements - k eigenvalues of the spatial covariance are equal but for sampling error.
+    For each k the criterion of Wax and Kailath (1985) adds the misfit of that equality,
+    n log(arithmetic mean / geometric mean) of those eigenvalues for each of them, to a
+    price for the free parameters, k (2 n_elements - k) log(n) / 2. The k with the least
+    total wins, so how far an eigenvalue must stand out falls as snapshots are added.
+
+    n is the number of independent snapshots. Spectrogram frames hop samples apart share
+    most of their noise, and counting every cell makes the noise eigenvalues look too
+    uneven for chance, so one emitter reads as two now and then. overlap divides the
+    count: nfft / hop, 4 for the defaults of cell_snapshots.
+
+    An emitter too close to another for its eigenvalue to clear the noise is not counted,
+    and neither is a second path of the same signal. Fewer independent snapshots than
+    elements raises: that is what cell_snapshots leaves of a capture with no strong cell.
+    """
+    x = np.asarray(x)
+    if x.ndim != 2:
+        raise ValueError(f"need (n_elements, n_snapshots) snapshots, got shape {x.shape}")
+    m = x.shape[0]
+    n = x.shape[1] / overlap
+    if n < m:
+        raise ValueError(f"need at least {m} independent snapshots, got {n:g}")
+    lam = np.linalg.eigvalsh(x @ x.conj().T / x.shape[1])  # ascending
+    lam = np.maximum(lam, lam[-1] * 1e-12)  # a noiseless capture has zeros, some below 0
+    mdl = []
+    for k in range(m):
+        noise = lam[: m - k]
+        misfit = n * (m - k) * (np.log(np.mean(noise)) - np.mean(np.log(noise)))
+        mdl.append(misfit + 0.5 * k * (2 * m - k) * np.log(n))
+    return int(np.argmin(mdl))
+
+
 def _noise_subspace(x, n_sources):
     """Eigenvectors of the spatial covariance of x past the n_sources largest."""
     r = x @ x.conj().T / x.shape[1]
