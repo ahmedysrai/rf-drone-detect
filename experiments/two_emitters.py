@@ -4,12 +4,14 @@ Each capture holds the drone link of detection_curves.py and a second emitter, e
 another link with the same parameters, started at a random point of its dwell, or Bluetooth
 with a packet in every slot. The two sit sep_deg apart, on random sides of each other, both
 within +/-60 degrees. Every estimator gets the same strong cells (cell_snapshots of the
-whole capture, both emitters in it): phase_bearing, and music_bearings told there are 1, 2
-or 3 sources. SNRs are packet power over noise power in the whole 20 MHz, per element.
+whole capture, both emitters in it): phase_bearing, music_bearings told there are 1, 2 or 3
+sources, and music_bearings with the number count_sources reads from the cells.
+SNRs are packet power over noise power in the whole 20 MHz, per element.
 
 An emitter counts as found when a bearing comes back within 2 degrees of it. "link" is the
 share of captures where the drone link is found, "both" where both are, and "extra" the
-mean number of bearings per capture that are within 2 degrees of neither. The last rows
+mean number of bearings per capture that are within 2 degrees of neither. "n ok" is the
+share of captures where count_sources gives the true number of emitters. The last rows
 have the drone link alone, so there "both" is left out and a bearing is extra when it is
 not the link's.
 
@@ -23,11 +25,18 @@ import numpy as np
 from bearing_error import FC_HZ, MAX_BEARING_DEG, SPACING_M
 from detection_curves import BT, DURATION_S, FS_HZ, LINK
 
-from rfdrone.array import cell_snapshots, music_bearings, phase_bearing, ula_snapshots
+from rfdrone.array import (
+    cell_snapshots,
+    count_sources,
+    music_bearings,
+    phase_bearing,
+    ula_snapshots,
+)
 from rfdrone.links import bluetooth_br, fhss_control
 
 N_ELEMENTS = 4
 FOUND_DEG = 2.0
+OVERLAP = 4  # nfft / hop of cell_snapshots
 
 
 def second_link(rng):
@@ -54,10 +63,11 @@ def score(found_deg, emitters_deg):
 
 
 def run_row(row, trials, seed):
-    """Mean score of each estimator over the captures of one table row, (4, 3)."""
+    """Mean score of each estimator over the captures of one table row, (5, 3), and the
+    share of captures with the emitters counted right."""
     index, kind, link_db, second_db, sep_deg = row
     rng = np.random.default_rng([seed, index])
-    scores = []
+    scores, right = [], []
     for _ in range(trials):
         iq, _ = fhss_control(FS_HZ, DURATION_S, rng=rng, **LINK)
         half = rng.choice([-0.5, 0.5]) * sep_deg
@@ -72,8 +82,11 @@ def run_row(row, trials, seed):
         cells, _ = cell_snapshots(x)
         found = [[phase_bearing(cells, SPACING_M, FC_HZ)]]
         found += [music_bearings(cells, SPACING_M, FC_HZ, n) for n in (1, 2, 3)]
+        n = count_sources(cells, OVERLAP)
+        found.append(found[n] if n else np.array([]))  # found[n] is MUSIC told n
         scores.append([score(f, emitters) for f in found])
-    return np.mean(scores, axis=0)
+        right.append(n == len(emitters))
+    return np.mean(scores, axis=0), np.mean(right)
 
 
 def main():
@@ -91,18 +104,19 @@ def main():
     # every row seeds its own generator, so the table is the same for any number of jobs
     rows = [(i, *case) for i, case in enumerate(cases)]
 
-    print(f"{'':>29}  {'phase':>5}  {'music 1':>7}  {'music 2':>17}  {'music 3':>17}")
+    print(f"{'':>29}  {'phase':>5}  {'music 1':>7}  {'music 2':>17}  {'music 3':>17}"
+          f"  {'music counted':>23}")
     print(f"{'second':>9}{'link_db':>8}{'2nd_db':>7}{'sep':>5}  {'link':>5}  {'link':>7}"
-          + f"  {'link':>5}{'both':>6}{'extra':>6}" * 2)
+          + f"  {'link':>5}{'both':>6}{'extra':>6}" * 3 + f"{'n ok':>6}")
     with ProcessPoolExecutor(args.jobs) as pool:
         results = pool.map(partial(run_row, trials=args.trials, seed=args.seed), rows)
-        for (_, kind, link_db, second_db, sep), s in zip(rows, results, strict=True):
+        for (_, kind, link_db, second_db, sep), (s, right) in zip(rows, results, strict=True):
             alone = kind == "none"
             line = f"{kind:>9}{link_db:>8}{'-' if alone else second_db:>7}"
             line += f"{'-' if alone else format(sep, 'g'):>5}  {s[0, 0]:>5.2f}  {s[1, 0]:>7.2f}"
             for link, both, extra in s[2:]:
                 line += f"  {link:>5.2f}{'-' if alone else format(both, '.2f'):>6}{extra:>6.2f}"
-            print(line, flush=True)
+            print(f"{line}{right:>6.2f}", flush=True)
 
 
 if __name__ == "__main__":
