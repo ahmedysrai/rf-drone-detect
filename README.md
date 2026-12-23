@@ -2,9 +2,9 @@
 
 Finds the control link of a small drone in a 20 MHz wide SDR capture, with
 a Wi-Fi channel on the air in the same band, and tells it apart from
-Bluetooth, the other hopping emitter in the 2.4 GHz band. Estimating its
-bearing with a small antenna array has a first baseline, a phase
-interferometer (below).
+Bluetooth, the other hopping emitter in the 2.4 GHz band. With a small
+antenna array it also estimates the bearing, for more than one emitter at
+a time.
 
 Every capture comes from the simulator in `src/rfdrone`: a frequency
 hopping control link (binary CPFSK packets on a 1 MHz grid, 2 ms dwell,
@@ -275,24 +275,42 @@ both, MUSIC told to look for two sources, 100 captures a cell, seed 0.
 | Bluetooth | -10 dB | 0 dB | 0.32 | 0.94 | 1.00 | 1.00 |
 
 The interferometer finds the drone link in none of the captures with a
-second link, at any of these separations. MUSIC is told the number of
-sources here; the receiver does not work it out yet. Told one when there
-are two, it mostly finds neither or only the stronger one. Told one too
+second link, at any of these separations. Told one source when there are
+two, MUSIC mostly finds neither or only the stronger one. Told one too
 many, it returns an extra bearing where there is no emitter, in every
 capture with the link alone (`NOTES.md` 2026-12-22).
+
+So the receiver counts them first. `count_sources` picks the number from
+the eigenvalues of the array covariance with the minimum description
+length criterion, counting overlapped cells as a quarter of a snapshot
+each. It is right in every capture with the link alone at -15, -10 and
+0 dB, and in every capture of the table above except these cells:
+
+| second emitter | link SNR | its SNR | apart | counted right |
+|---|---|---|---|---|
+| another link | -15 dB | -15 dB | 5 deg | 0.21 |
+| another link | -10 dB | -10 dB | 5 deg | 0.94 |
+| Bluetooth | -15 dB | -15 dB | 5 deg | 0.01 |
+| Bluetooth | -15 dB | -15 dB | 10 deg | 0.83 |
+| Bluetooth | -10 dB | -10 dB | 5 deg | 0.67 |
+
+With the counted number in place of the true one, no cell of the table
+above drops by more than 0.02. A close pair counted as one comes back as
+a single bearing with nothing to mark it as a mix. Four elements can
+count and place three emitters at most (`NOTES.md` 2026-12-23).
 
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 154 tests, about 20 s
+pytest                                    # 162 tests, about 30 s
 python experiments/detection_curves.py    # all centred tables, about an hour
 python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
 python experiments/bearing_error.py       # bearing error table, about 10 min
-python experiments/two_emitters.py --jobs 4  # two emitters at once, about 4 min on 4 cores
+python experiments/two_emitters.py --jobs 4  # two emitters at once, about 5 min on 4 cores
 ```
 
 To redraw the figures, install the plot extra and add `--plot`:
@@ -317,7 +335,7 @@ src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width
 src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter
 src/rfdrone/classify.py  link or Bluetooth from those three
 src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells, the
-                         phase interferometer and MUSIC
+                         phase interferometer, source count and MUSIC
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's;

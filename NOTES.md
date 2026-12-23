@@ -1748,3 +1748,57 @@ looked usable for that. Relative to the smallest one, in dB:
 
 In these rows the second eigenvalue stands out where MUSIC can separate
 the two, and is close to the noise where it cannot.
+
+## 2026-12-23
+
+The number of emitters now comes from the data: `count_sources` in
+`array.py`, the minimum description length criterion of Wax and Kailath
+(1985) on the covariance eigenvalues of the strong cells.
+
+The first idea was simpler: count the eigenvalues more than some dB
+above the smallest. Seed 1 trial, 100 captures a row, share counted
+right:
+
+    capture                     0.75 dB   1 dB  1.5 dB   2 dB    MDL
+    link alone, -20 dB             0.21   0.50    0.95   1.00   1.00
+    link alone, -10 dB             0.95   1.00    1.00   1.00   1.00
+    two links, -15 dB, 10 deg      1.00   1.00    0.93   0.73   1.00
+    two links, -10 dB, 5 deg       1.00   0.90    0.61   0.11   0.96
+    link + Bluetooth, -15, 10 deg  0.97   0.91    0.73   0.43   0.85
+
+No fixed ratio does for all of them. A link at -20 dB leaves about 600
+cells and at 0 dB about 5400, so the noise eigenvalues spread by up to
+1.7 dB in one and 0.8 in the other. MDL has the number of snapshots in
+it and needs no level picked by hand.
+
+It does need the right number of snapshots. The cells come from frames a
+quarter frame apart, so they are not independent. With every cell
+counted, MDL saw a second emitter beside a lone link in 1 to 8 of 100
+captures at each SNR from -20 to 20 dB. With the count divided by 4 (nfft
+/ hop) it did so in none of the 600. The factor is the frame overlap, not
+a fitted number; 8 and 16 also gave none, but lost close pairs (0.84 and
+0.60 for two links 5 deg apart at -10 dB).
+
+`python experiments/two_emitters.py --jobs 4` (seed 0, 100 captures a
+row, same captures as 12-22 and the old columns repeat exactly). The new
+columns run MUSIC with the counted number. The count is right in every
+capture of 30 of the 35 rows, including all three with the link alone,
+where the false bearing of "told two" is gone. The other five, with both
+found by MUSIC told two beside it:
+
+    second     link_db  2nd_db  sep   n ok   both   both, told 2
+    link           -15     -15    5   0.21   0.03           0.05
+    link           -10     -10    5   0.94   0.20           0.20
+    bluetooth      -15     -15    5   0.01   0.00           0.01
+    bluetooth      -15     -15   10   0.83   0.39           0.39
+    bluetooth      -10     -10    5   0.67   0.05           0.06
+
+Where the count fails, MUSIC told the right number mostly could not
+separate the pair either, so counting costs at most 2 captures in 100.
+The count goes further down than the bearings do: two links 5 deg apart
+at -10 dB are counted as two in 0.94 but both placed within 2 deg in
+only 0.20.
+
+When a close pair is counted as one, a single bearing comes back, for
+two links from somewhere between them, and nothing in the answer marks
+it as a mix.
