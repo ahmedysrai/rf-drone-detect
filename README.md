@@ -38,7 +38,9 @@ does not. When the bins either side of
 the winning tile sit clearly above the noise floor, the tile is measured
 against them instead, so Wi-Fi too weak for the mask cannot lift it over
 its threshold.
-`NOTES.md` has every step of that, with the numbers that led to it.
+`HOW_IT_WORKS.md` explains the method, the classifier and the bearing
+estimate included. `NOTES.md` has every step of the way there, with the
+numbers that led to it.
 
 ## Results
 
@@ -343,6 +345,7 @@ experiments/             detection_curves.py prints the detection tables;
                          two_emitters.py the one with a second emitter
 figures/                 detection_vs_snr.png and bearing_error_vs_snr.png, drawn by
                          detection_curves.py and bearing_error.py with --plot
+HOW_IT_WORKS.md          the method step by step, what the simulator assumes, limits
 NOTES.md                 dated log of what was tried, including what failed
 ```
 
