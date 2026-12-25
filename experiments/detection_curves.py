@@ -26,9 +26,14 @@ side of it, the width gate on that tile and the quiet test in place of the lengt
     python experiments/detection_curves.py --plot figures/detection_vs_snr.png
 
 --plot draws the energy and bank columns of the link-only table and of the mixed
-table at the strongest --wifi-db level against link SNR (needs matplotlib).
+table at the strongest --wifi-db level against link SNR (needs matplotlib). --jobs runs the
+detectors in that many processes. The captures are still drawn one after another from one
+generator, so the tables are the same for any number of jobs.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
+from itertools import islice
 
 import numpy as np
 
@@ -81,6 +86,37 @@ QUIET_MAX = 0.0
 BT = {**BT_BR, "channels_hz": BT_CHANNELS_HZ - 2441e6, "slot_use": 1.0}
 
 
+def statistics(x, tile):
+    """Statistic of each single detector, and the bank's one per tile size."""
+    tile = tuple(tile)
+    bank = tile_bank_statistic(x, mask_wideband=True)
+    # the masked tile is one of the bank's tiles unless --tile picks another
+    masked = bank[TILE_BANK.index(tile)] if tile in TILE_BANK else \
+        tile_statistic(x, *tile, mask_wideband=True)
+    return {"energy": energy_statistic(x), "tile": tile_statistic(x, *tile),
+            "masked": masked}, bank
+
+
+def decide(x, tile, thr_db, thr_bank, max_bins, max_frames):
+    """Which of the table's columns detect something in the capture."""
+    s, bank = statistics(x, tile)
+    d = {k: s[k] > thr_db[k] for k in s}
+    d["narrow"] = d["tile"] and occupied_bins(x, *tile) <= max_bins
+    d["masked"] = d["masked"] and \
+        occupied_bins(x, *tile, mask_wideband=True, local_floor=True) <= max_bins
+    d["short"] = d["masked"] and burst_frames(x, *tile, mask_wideband=True) <= max_frames
+    d["bank"] = bank_detect(x, thr_bank, max_bins, QUIET_MAX, stats=bank) is not None
+    return d
+
+
+def map_captures(pool, f, captures, jobs):
+    """f of each capture, in order. A capture is 3.2 MB and pool.map takes in all it is
+    given at once, so they go to the pool a few per process at a time."""
+    captures = iter(captures)
+    while batch := list(islice(captures, 8 * jobs)):
+        yield from pool.map(f, batch)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--noise-trials", type=int, default=2000)
@@ -95,24 +131,16 @@ def main():
                     help="Wi-Fi channel centre from the capture centre; past 1.875 MHz part "
                          "of the channel falls outside the capture")
     ap.add_argument("--plot", metavar="PNG", help="save detection rate against link SNR here")
+    ap.add_argument("--jobs", type=int, default=1, help="captures to work on at the same time")
     args = ap.parse_args()
     wifi_params = {**WIFI, "fc_hz": args.wifi_fc_mhz * 1e6}
 
-    # the masked tile is one of the bank's tiles unless --tile picks another
-    i_tile = TILE_BANK.index(tuple(args.tile)) if tuple(args.tile) in TILE_BANK else None
-
-    def statistics(x):
-        bank = tile_bank_statistic(x, mask_wideband=True)
-        masked = bank[i_tile] if i_tile is not None else \
-            tile_statistic(x, *args.tile, mask_wideband=True)
-        return {"energy": energy_statistic(x), "tile": tile_statistic(x, *args.tile),
-                "masked": masked}, bank
-
     rng = np.random.default_rng(args.seed)
     n = round(DURATION_S * FS_HZ)
+    pool = ProcessPoolExecutor(args.jobs)
     h0, h0_bank = {}, []
-    for _ in range(args.noise_trials):
-        s, bank = statistics(complex_noise(n, 1.0, rng))
+    noise = (complex_noise(n, 1.0, rng) for _ in range(args.noise_trials))
+    for s, bank in map_captures(pool, partial(statistics, tile=args.tile), noise, args.jobs):
         for k, v in s.items():
             h0.setdefault(k, []).append(v)
         h0_bank.append(bank)
@@ -122,17 +150,8 @@ def main():
     thr_bank = bank_thresholds(h0_bank, 0.01)
     print(f"bank thresholds {thr_bank.min():.2f} to {thr_bank.max():.2f} dB, 1 % over all tiles")
 
-    def decide(x):
-        s, bank = statistics(x)
-        d = {k: s[k] > thr_db[k] for k in s}
-        d["narrow"] = d["tile"] and occupied_bins(x, *args.tile) <= args.max_bins
-        d["masked"] = d["masked"] and \
-            occupied_bins(x, *args.tile, mask_wideband=True, local_floor=True) <= args.max_bins
-        d["short"] = d["masked"] and \
-            burst_frames(x, *args.tile, mask_wideband=True) <= args.max_frames
-        d["bank"] = bank_detect(x, thr_bank, args.max_bins, QUIET_MAX, stats=bank) is not None
-        return d
-
+    detect = partial(decide, tile=args.tile, thr_db=thr_db, thr_bank=thr_bank,
+                     max_bins=args.max_bins, max_frames=args.max_frames)
     columns = ["energy", "tile", "narrow", "masked", "short", "bank"]
 
     def table(title, snrs, make):
@@ -141,11 +160,13 @@ def main():
         rates = {}
         for snr_db in snrs:
             hits = dict.fromkeys(columns, 0)
-            for _ in range(args.trials):
-                for k, v in decide(make(snr_db)).items():
+            captures = (make(snr_db) for _ in range(args.trials))
+            for d in map_captures(pool, detect, captures, args.jobs):
+                for k, v in d.items():
                     hits[k] += v
             rates[snr_db] = {k: hits[k] / args.trials for k in columns}
-            print(f"{snr_db:6d}  " + "  ".join(f"{rates[snr_db][k]:6.3f}" for k in columns))
+            print(f"{snr_db:6d}  " + "  ".join(f"{rates[snr_db][k]:6.3f}" for k in columns),
+                  flush=True)
         return rates
 
     def link_only(snr_db):
@@ -189,6 +210,7 @@ def main():
                                link_and_wifi(wifi_db))
     table("Carrier only, no link", [-30, -27, -25, -20, -10, 0, 10], carrier_only)
     table("Bluetooth only, no link", [-25, -20, -15, -10, 0, 10, 20], bluetooth_only)
+    pool.shutdown()
     if args.plot:
         wifi_db = max(args.wifi_db)
         where = "centred" if args.wifi_fc_mhz == 0 else f"{args.wifi_fc_mhz:g} MHz off centre"
