@@ -219,12 +219,13 @@ and 3 Bluetooth: it has no "nothing" answer.
 ## Repeating the numbers
 
 Each command prints its table with the same numbers every time, as the
-default seed is 0. Install with `pip install -e .[dev,plot]` first.
+default seed is 0, for any `--jobs`. Times with `--jobs 4` are on 4 cores.
+Install with `pip install -e .[dev,plot]` first.
 
 | README | command | time |
 |---|---|---|
-| detection table, centred rows, and its figure | `python experiments/detection_curves.py --plot figures/detection_vs_snr.png` | an hour |
-| detection, 15 MHz off centre | `python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0` | an hour |
+| detection table, centred rows, and its figure | `python experiments/detection_curves.py --jobs 4 --plot figures/detection_vs_snr.png` | 20 min |
+| detection, 15 MHz off centre | `python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0` | 15 min |
 | other packet lengths | `python experiments/tile_bank.py` | 30 min |
 | spread of core fraction and slot lock | `python experiments/link_features.py` | 13 min |
 | link or Bluetooth | `python experiments/classify_links.py` | 17 min |

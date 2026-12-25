@@ -1802,3 +1802,31 @@ only 0.20.
 When a close pair is counted as one, a single bearing comes back, for
 two links from somewhere between them, and nothing in the answer marks
 it as a mix.
+
+## 2026-12-25
+
+`experiments/detection_curves.py` takes `--jobs`. The captures are still
+drawn in turn from one generator and only the detectors run in the pool,
+so the old numbers stay comparable. On a small run (120 noise captures, 4
+per row) the old script and the new one with 1 and 4 jobs printed the
+same bytes. The other way, a generator per row as in `two_emitters.py`,
+would have changed every table.
+
+Both full runs again, seed 0, on 4 cores: centred 19 min, `--wifi-fc-mhz
+15 --wifi-db -10 -6 0` 14 min. Every README number these two runs give
+came out as printed there, and the figure file is byte for byte the same.
+The 5 and 10 MHz off-centre runs and `tile_bank.py` were not rerun.
+
+The second run also draws new carrier and Bluetooth captures, since the
+generator is further along by then, and that shows what 200 captures are
+worth. Bank column, same conditions, centred run against the other:
+
+    carrier   -27 dB     0.225   0.250
+    carrier   -25 dB     0.065   0.035
+    Bluetooth -15 dB     0.985   0.975
+    Bluetooth -10 dB     1.000   0.985
+    Bluetooth   0 dB     0.330   0.310
+    Bluetooth  20 dB     0.650   0.660
+
+The README quoted the Bluetooth ranges from the centred run alone, "0.985
+or more" at -15 and -10 dB. It now gives the range over both.

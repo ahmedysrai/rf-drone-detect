@@ -103,10 +103,10 @@ picks up carriers the fixed tile does not see.
 
 Bluetooth is detected as a hopping link too, which is right for a
 detector but means a detection alone does not say "drone". With a packet
-in every 625 us slot, both tile detectors find it in 0.985 or more of
+in every 625 us slot, both tile detectors find it in 0.97 or more of
 captures at -15 and -10 dB, and about 5 dB later than the drone link at
 the floor. From 0 dB
-up the width limit turns some of it down (the bank passes 0.330 to 0.650
+up the width limit turns some of it down (the bank passes 0.31 to 0.66
 at 0 to 20 dB), only because the GFSK packet is about as wide as the
 limit (`NOTES.md` 2026-12-09). Telling the two apart is the classifier's
 job, below.
@@ -306,8 +306,8 @@ count and place three emitters at most (`NOTES.md` 2026-12-23).
 ```sh
 pip install -e .[dev]
 pytest                                    # 162 tests, about 30 s
-python experiments/detection_curves.py    # all centred tables, about an hour
-python experiments/detection_curves.py --wifi-fc-mhz 15 --wifi-db -10 -6 0
+python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
+python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
@@ -319,12 +319,11 @@ To redraw the figures, install the plot extra and add `--plot`:
 
 ```sh
 pip install -e .[dev,plot]
-python experiments/detection_curves.py --plot figures/detection_vs_snr.png
+python experiments/detection_curves.py --jobs 4 --plot figures/detection_vs_snr.png
 python experiments/bearing_error.py --plot figures/bearing_error_vs_snr.png
 ```
 
-The second experiment line gives the off-centre rows and takes about as
-long.
+The second experiment line gives the off-centre rows, in about 15 min.
 
 ## Layout
 
