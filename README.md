@@ -9,9 +9,10 @@ a time.
 Every capture comes from the simulator in `src/rfdrone`: a frequency
 hopping control link (binary CPFSK packets on a 1 MHz grid, 2 ms dwell,
 0.5 ms packet), Wi-Fi style OFDM bursts with 802.11a numbers, Bluetooth
-basic rate hopping traffic, and complex Gaussian receiver noise. The link parameters are my assumptions for a
-2.4 GHz FSK control radio, not a particular protocol. The code only
-listens; there is nothing in it that transmits.
+basic rate hopping traffic, and complex Gaussian receiver noise. The link
+parameters are my assumptions for a 2.4 GHz FSK control radio, not a
+particular protocol. The code only listens; there is nothing in it that
+transmits.
 
 ## How it decides
 
@@ -72,27 +73,17 @@ The energy detector's high rates with Wi-Fi present are Wi-Fi, not the
 link: it fires just as often with no link at all.
 
 With Wi-Fi alone at any level from -20 to 10 dB, centred or up to 15 MHz
-off centre, the masked tile's false alarm rate is 0.030 or less. With the
-link present and Wi-Fi from -10 to 0 dB, centred or 15 MHz off centre,
-the lowest rate is 0.965 (centred 0 dB Wi-Fi, link at -20 dB); it was
-0.935 before masked cells were scaled rather than blanked (`NOTES.md`
-2026-12-08). From -15 dB link SNR up it is 0.99 or more. The length limit
-changes none of these. The 5 and 10 MHz off-centre runs predate the
-scaling.
+off centre, the masked tile's false alarm rate is 0.030 or less and the
+bank's 0.025 or less. With the link present and Wi-Fi from -10 to 0 dB,
+centred or 15 MHz off centre, the masked tile's lowest rate is 0.965
+(centred 0 dB Wi-Fi, link at -20 dB), and from -15 dB link SNR up it is
+0.99 or more. The 5 and 10 MHz off-centre runs are older than the current
+mask (`NOTES.md` 2026-12-08).
 
 The tile bank gives up about 0.7 dB on this packet, the one the fixed
 tile was tuned to, and up to 4 points at -20 dB link SNR with Wi-Fi
 present (lowest 0.930, centred -3 dB Wi-Fi). From -15 dB up it is 1.000
-in every cell, centred and 15 MHz off centre: the width limit leaves out
-Wi-Fi bins far from the packet (`NOTES.md` 2026-12-07), and a packet
-under a Wi-Fi burst is no longer masked with it (2026-12-08).
-With Wi-Fi alone its false alarm rate is 0.025 or less at any
-level from -20 to 10 dB, centred or 5, 10 or 15 MHz off centre. Before
-the side check, a channel 15 MHz off centre at -10 dB gave 0.120: the
-part of it inside the capture is too weak for the mask and the width
-limit, and the bank's long, wide tiles added up enough of it. The side
-check costs the bank about 0.2 dB on the link alone and 1 to 3.5 points
-at -20 dB with Wi-Fi (`NOTES.md` 2026-12-05 and 2026-12-06).
+in every cell, centred and 15 MHz off centre.
 
 A carrier that stays on anywhere in the link's channel span is detected
 in every capture from -20 dB without the length limit, and in none with
@@ -156,15 +147,8 @@ followed by the next start fewer than three slots later, say. At 0.5
 or more, over two pairs or more, the emitter is a link.
 
 Share of detected captures classified right, 100 captures a row, seed 0.
-The cuts were picked on the link variants marked tuned; the held-out ones
-were added before the first run on 2026-12-12 and the core fraction and
-slot lock cuts were not changed after it. The slot misfit was added a day
-later for the 400 kbaud row, its cut set on a separate seed 1 trial, so
-that row now counts as tuned. The 450 kbaud row was added on 2026-12-14
-as a held-out test of the misfit. On 2026-12-16 the misfit changed to
-measure each burst over the whole patch, and on 2026-12-17 to take each
-burst's level from the burst itself (below); the table is the same
-captures run again.
+The cuts were picked on the variants marked tuned. The held-out ones were
+added afterwards, and no cut was changed for them.
 
 | emitter | set | -15 dB | -10 dB | 0 dB | 20 dB |
 |---|---|---|---|---|---|
@@ -172,39 +156,27 @@ captures run again.
 | 6 other link variants | tuned | 0.91 to 1.00 | 0.96 to 1.00 | 1.00 | 1.00 |
 | link at 400 kbaud, 1.25 ms dwell | tuned | 0.99 | 1.00 | 1.00 | 1.00 |
 | 4 held-out link variants | held out | 0.88 to 1.00 | 1.00 | 1.00 | 1.00 |
-| link at 450 kbaud, 2.5 ms dwell, 2 ms packet | held out | 0.95 | 1.00 | 1.00 | 1.00 |
+| link at 450 kbaud, 2.5 ms dwell, 2 ms packet | see below | 0.95 | 1.00 | 1.00 | 1.00 |
 | Bluetooth, every slot | tuned | 0.88 | 0.99 | 0.91 | 1.00 |
 | Bluetooth, 60 % and 30 % of slots | held out | 0.86, 0.92 | 1.00, 0.97 | 0.97, 1.00 | 1.00, 1.00 |
 
-The 400 kbaud link with a 1.25 ms (2 slot) dwell was picked to break the
-first two measurements and did: it is as wide as Bluetooth and starts on
-the slot grid, so both say Bluetooth (0.49 right at -15 dB and 0.11 at
-0 dB before the slot misfit). Its 0.5 ms packets every two slots fit no
-Bluetooth packet, which is what the misfit catches. The 450 kbaud link
-breaks the first two in the same way, with 2 ms packets every four
-slots. The misfit first measured each burst in one bin of a tile
-narrower than the emitter, where the 2 ms packets read in pieces short
-enough to fit a 3-slot packet, and caught it in only 0.43 and 0.66 at
--15 and -10 dB. Summing the power over every bin the burst covers raised
-that to 0.51 and 0.99. At -15 dB the packets still broke up, as noise
-dips in the summed power crossed the level. Smoothing over 16 frames
-(205 us) rather than 8 joins them, but read 366 us packets as too long
-for one slot while the level was half the tile's mean, which sits well
-under the packet's own power when the packet fills only part of the
-tile. With the level taken as half the median along the burst, 16
-frames and a 6 frame edge allowance, the 450 kbaud link is right in
-0.95 at -15 dB. That row was looked at for both changes, so it no
-longer tests the misfit on unseen data. A link as wide as Bluetooth whose packets
-and gaps happen to fit a Bluetooth packet type, 0.3 ms every slot for
-instance, would still be called Bluetooth. The other misreads are at -15 dB, where
-only one measurement has a say (two starts with a 4 or 5 ms dwell, or a
-dwell on the slot grid) and the core fraction spreads across the cut.
-Bluetooth's 0 and 20 dB columns rest on few captures (18 to 65), as the
-width limit turns most of it down there. Noise-only false detections, 5
-in 100, are classified either way; the classifier has no "nothing" answer
-of its own. Moving the 400 kbaud row reordered the random draws, so the
-rows after the tuned links are new captures compared with the 2026-12-13
-table. Full tables in `NOTES.md` 2026-12-12 to 2026-12-17.
+The 400 and 450 kbaud links are the hard rows: both are as wide as
+Bluetooth and start on its slot grid, so the first two measurements say
+Bluetooth. Without the misfit the 400 kbaud link was right in 0.49 at
+-15 dB and 0.11 at 0 dB. The 450 kbaud row was added to test the misfit
+on unseen data and got 0.43 at -15 dB, because noise broke its 2 ms
+packets into pieces short enough for a Bluetooth packet. How a burst's
+length is measured was then reworked twice with that row in view, so it
+no longer counts as held out (`NOTES.md` 2026-12-14 to 2026-12-17).
+
+A link as wide as Bluetooth whose packets and gaps happen to fit a
+Bluetooth packet type, 0.3 ms every slot for instance, would still be
+called Bluetooth. The other misreads are at -15 dB, where only one
+measurement has a say (two starts with a 4 or 5 ms dwell, or a dwell on
+the slot grid) and the core fraction spreads across the cut. Bluetooth's
+0 and 20 dB columns rest on few captures (18 to 65), as the width limit
+turns most of it down there. Noise-only false detections, 5 in 100, are
+classified either way; the classifier has no "nothing" answer of its own.
 
 ## Bearing
 
