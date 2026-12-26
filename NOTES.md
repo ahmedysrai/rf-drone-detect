@@ -1830,3 +1830,48 @@ worth. Bank column, same conditions, centred run against the other:
 
 The README quoted the Bluetooth ranges from the centred run alone, "0.985
 or more" at -15 and -10 dB. It now gives the range over both.
+
+## 2026-12-26
+
+`tile_bank.py` takes `--jobs` too, done the same way as yesterday: a small
+run printed the same bytes from the old script and from the new one with 1
+and 4 jobs. The full run, seed 0, took 7 min with 4 jobs. Its fixed and
+bank numbers match those listed on 12-03, and the carrier table is the one
+of 12-04 number for number.
+
+`detection_curves.py` with the Wi-Fi 5 and 10 MHz off centre (`--jobs 4
+--wifi-fc-mhz 5 --wifi-db -10 -6 0`, 12 min each), the runs left out since
+the 12-08 mask. Link at -20 dB, then Wi-Fi alone, worst level:
+
+                    masked           bank
+    Wi-Fi dB      5 MHz  10 MHz    5 MHz  10 MHz
+    -10           0.995  1.000     0.955  0.965
+     -6           0.990  0.990     0.940  0.945
+      0           0.995  0.995     0.955  0.970
+    Wi-Fi alone   0.015  0.030     0.025  0.015
+
+From -15 dB link SNR up the bank is 1.000 in every cell and masked 0.990 or
+more. At 5 MHz with -6 dB Wi-Fi the bank is 5 points under the masked tile;
+the README said 4 at most. The two new draws of the Bluetooth table widen
+its ranges again: 0.96 to 0.99 at -15 and -10 dB for both detectors here,
+and 0.28 to 0.705 for the bank at 0 to 20 dB.
+
+The bank's gain was overstated. "1 to 2 dB" on 12-03 was read off a 3 dB
+grid. In 1 dB steps (`tile_bank.py --snr-db -28 ... -15`, seed 0, 200
+captures a cell), SNR where each detector reaches 0.5 and 0.9, straight
+line between steps:
+
+                 fixed            bank            gain
+    packet      0.5     0.9     0.5     0.9     0.5   0.9
+    0.125 ms   -16.8   -15.5   -17.8   -16.6    1.0   1.1
+    0.25 ms    -19.7   -18.4   -19.9   -18.8    0.2   0.4
+    0.5 ms     -22.4   -21.1   -22.1   -21.0   -0.3  -0.2
+    1 ms       -23.5   -22.3   -23.9   -22.8    0.3   0.5
+    2 ms       -24.5   -23.2   -25.7   -24.4    1.2   1.2
+
+So about 1 dB at 4 times the length either way and 0.5 dB or less at 2
+times. The quiet test turned down one link the bank had found, a 2 ms
+packet at -19 dB, the first in any run of this script. This script leaves out the side check. With it, as `bank_detect`
+runs, a trial on the 0.5 ms packet (seed 1, 400 captures a step from -24 to
+-20 dB) puts the bank 0.4 dB behind the masked tile at 0.5 and 0.6 dB at
+0.9. The README had 0.7, from the 2 to 3 dB steps of the detection table.

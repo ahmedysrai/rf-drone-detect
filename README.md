@@ -75,15 +75,14 @@ link: it fires just as often with no link at all.
 With Wi-Fi alone at any level from -20 to 10 dB, centred or up to 15 MHz
 off centre, the masked tile's false alarm rate is 0.030 or less and the
 bank's 0.025 or less. With the link present and Wi-Fi from -10 to 0 dB,
-centred or 15 MHz off centre, the masked tile's lowest rate is 0.965
-(centred 0 dB Wi-Fi, link at -20 dB), and from -15 dB link SNR up it is
-0.99 or more. The 5 and 10 MHz off-centre runs are older than the current
-mask (`NOTES.md` 2026-12-08).
+centred or 5, 10 or 15 MHz off centre, the masked tile's lowest rate is
+0.965 (centred 0 dB Wi-Fi, link at -20 dB), and from -15 dB link SNR up
+it is 0.99 or more.
 
-The tile bank gives up about 0.7 dB on this packet, the one the fixed
-tile was tuned to, and up to 4 points at -20 dB link SNR with Wi-Fi
+The tile bank gives up about 0.5 dB on this packet, the one the fixed
+tile was tuned to, and up to 5 points at -20 dB link SNR with Wi-Fi
 present (lowest 0.930, centred -3 dB Wi-Fi). From -15 dB up it is 1.000
-in every cell, centred and 15 MHz off centre.
+in every cell at all four offsets.
 
 A carrier that stays on anywhere in the link's channel span is detected
 in every capture from -20 dB without the length limit, and in none with
@@ -94,10 +93,10 @@ picks up carriers the fixed tile does not see.
 
 Bluetooth is detected as a hopping link too, which is right for a
 detector but means a detection alone does not say "drone". With a packet
-in every 625 us slot, both tile detectors find it in 0.97 or more of
+in every 625 us slot, both tile detectors find it in 0.96 or more of
 captures at -15 and -10 dB, and about 5 dB later than the drone link at
 the floor. From 0 dB
-up the width limit turns some of it down (the bank passes 0.31 to 0.66
+up the width limit turns some of it down (the bank passes 0.28 to 0.71
 at 0 to 20 dB), only because the GFSK packet is about as wide as the
 limit (`NOTES.md` 2026-12-09). Telling the two apart is the classifier's
 job, below.
@@ -106,14 +105,15 @@ How far to trust these numbers:
 
 * The 39 x 2 tile was picked by a sweep on this same link, so the detector
   knows the packet shape in advance. A bank of 15 tile sizes (0.13 to
-  2 ms, 1 to 4 bins) does without that: on packets of 0.125, 0.25, 1 and
-  2 ms it detects about 1 to 2 dB further down than the fixed tile, and on
-  the 0.5 ms packet it loses a fraction of a dB (`experiments/tile_bank.py`,
-  `NOTES.md` 2026-12-03). The 80 frame length limit comes from the same
-  packet: a link with packets over about 1 ms, or one that stays on its
-  channel for the whole dwell, would be rejected. The bank's quiet check
-  passes every link from 0.125 to 2 ms that the bank detects
-  (`NOTES.md` 2026-12-04). The bank still trails the fixed tile on the
+  2 ms, 1 to 4 bins) does without that: on packets of 0.125 and 2 ms
+  it detects about 1 dB further down than the fixed tile, on 0.25 and 1 ms
+  0.5 dB or less, and on the 0.5 ms packet it loses about 0.3 dB before
+  the side check (`experiments/tile_bank.py`, `NOTES.md` 2026-12-26). The
+  80 frame length limit comes from the same packet: a link with packets
+  over about 1 ms, or one that stays on its channel for the whole dwell,
+  would be rejected. The bank's quiet check passes the links from 0.125 to
+  2 ms that the bank detects, all but one 2 ms capture in the finest
+  sweep. The bank still trails the fixed tile on the
   packet the fixed tile was tuned to.
 * The quiet check leans on the simulated link never using a channel in two
   dwells running, with five dwells in a 10 ms capture.
@@ -280,7 +280,7 @@ pip install -e .[dev]
 pytest                                    # 162 tests, about 30 s
 python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
 python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
-python experiments/tile_bank.py           # fixed tile against the bank, about 30 min
+python experiments/tile_bank.py --jobs 4  # fixed tile against the bank, about 7 min on 4 cores
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
 python experiments/bearing_error.py       # bearing error table, about 10 min

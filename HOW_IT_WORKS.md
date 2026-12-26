@@ -59,9 +59,9 @@ to 4 bins. Each has its own threshold, all at the same quantile of their
 own noise-only values, set so that 1 % of noise captures pass any of them.
 Comparing raw values would not work: a small tile has a higher noise peak
 than a large one. More tiles mean more chances for noise, so each
-threshold sits higher than it would alone, and the bank loses about 0.7 dB
-on the 0.5 ms packet. It gains 1 to 2 dB on packets 2 to 4 times shorter
-or longer.
+threshold sits higher than it would alone, and the bank loses about 0.5 dB
+on the 0.5 ms packet. It gains about 1 dB on packets 4 times shorter or
+longer, and 0.5 dB or less on packets 2 times shorter or longer.
 
 **The Wi-Fi mask.** A Wi-Fi burst raises whole stretches of the band at
 once and a control packet raises 2 to 3 bins. The band is cut into
@@ -226,7 +226,7 @@ Install with `pip install -e .[dev,plot]` first.
 |---|---|---|
 | detection table, centred rows, and its figure | `python experiments/detection_curves.py --jobs 4 --plot figures/detection_vs_snr.png` | 20 min |
 | detection, 15 MHz off centre | `python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0` | 15 min |
-| other packet lengths | `python experiments/tile_bank.py` | 30 min |
+| other packet lengths | `python experiments/tile_bank.py --jobs 4` | 7 min |
 | spread of core fraction and slot lock | `python experiments/link_features.py` | 13 min |
 | link or Bluetooth | `python experiments/classify_links.py` | 17 min |
 | bearing table and its figure | `python experiments/bearing_error.py --plot figures/bearing_error_vs_snr.png` | 10 min |
