@@ -13,11 +13,24 @@ passes and a carrier that stays on does not. A last table has such a carrier and
 so every detection there is a false alarm.
 
     python experiments/tile_bank.py
+
+--jobs runs the detectors in that many processes. The captures are drawn one after another
+from one generator, so the tables are the same for any number of jobs.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 
 import numpy as np
-from detection_curves import DURATION_S, FS_HZ, LINK, MAX_BINS, QUIET_MAX, WIFI
+from detection_curves import (
+    DURATION_S,
+    FS_HZ,
+    LINK,
+    MAX_BINS,
+    QUIET_MAX,
+    WIFI,
+    map_captures,
+)
 
 from rfdrone.detect import (
     TILE_BANK,
@@ -32,6 +45,19 @@ from rfdrone.noise import complex_noise
 FIXED = TILE_BANK.index((39, 2))
 
 
+def decide(x, thr_fixed, thr_bank):
+    """What the fixed tile, the bank and the bank with the quiet test say, and the bank's tile."""
+    s = tile_bank_statistic(x, mask_wideband=True)
+    fixed = s[FIXED] > thr_fixed and occupied_bins(
+        x, *TILE_BANK[FIXED], mask_wideband=True, local_floor=True) <= MAX_BINS
+    margin = s - thr_bank
+    win = TILE_BANK[margin.argmax()]
+    bank = margin.max() > 0 and occupied_bins(
+        x, *win, mask_wideband=True, local_floor=True) <= MAX_BINS
+    quiet = bank and quiet_level(x, *win, mask_wideband=True) <= QUIET_MAX
+    return fixed, bank, quiet, win
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--noise-trials", type=int, default=2000)
@@ -41,41 +67,36 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--packet-ms", type=float, nargs="+", default=[0.125, 0.25, 0.5, 1, 2])
     ap.add_argument("--snr-db", type=int, nargs="+", default=[-26, -23, -20, -17, -14, -11, -8])
+    ap.add_argument("--jobs", type=int, default=1, help="captures to work on at the same time")
     args = ap.parse_args()
 
     rng = np.random.default_rng(args.seed)
     n = round(DURATION_S * FS_HZ)
 
-    def stats(x):
-        return tile_bank_statistic(x, mask_wideband=True)
+    pool = ProcessPoolExecutor(args.jobs)
 
-    h0 = np.array([stats(complex_noise(n, 1.0, rng)) for _ in range(args.noise_trials)])
+    def noise_stats(trials):
+        noise = (complex_noise(n, 1.0, rng) for _ in range(trials))
+        stats = partial(tile_bank_statistic, mask_wideband=True)
+        return np.array(list(map_captures(pool, stats, noise, args.jobs)))
+
+    h0 = noise_stats(args.noise_trials)
     thr_fixed = np.quantile(h0[:, FIXED], 0.99)
     thr_bank = bank_thresholds(h0, 0.01)
     q = np.mean(h0[:, FIXED] <= thr_bank[FIXED])
     print(f"fixed 39x2 threshold {thr_fixed:.2f} dB; bank holds each tile at its {q:.4f} "
           f"quantile, 39x2 at {thr_bank[FIXED]:.2f} dB ({args.noise_trials} noise captures)")
 
-    def decide(x):
-        s = stats(x)
-        fixed = s[FIXED] > thr_fixed and occupied_bins(
-            x, *TILE_BANK[FIXED], mask_wideband=True, local_floor=True) <= MAX_BINS
-        margin = s - thr_bank
-        win = TILE_BANK[margin.argmax()]
-        bank = margin.max() > 0 and occupied_bins(
-            x, *win, mask_wideband=True, local_floor=True) <= MAX_BINS
-        quiet = bank and quiet_level(x, *win, mask_wideband=True) <= QUIET_MAX
-        return fixed, bank, quiet, win
-
-    h1 = np.array([stats(complex_noise(n, 1.0, rng)) for _ in range(args.check_trials)])
+    h1 = noise_stats(args.check_trials)
     print(f"false alarms on {args.check_trials} fresh noise captures, before the width gate: "
           f"fixed {np.mean(h1[:, FIXED] > thr_fixed):.3f}, "
           f"bank {np.mean((h1 > thr_bank).any(axis=1)):.3f}")
 
     def run(make, *make_args):
         hits, wins = np.zeros(3), []
-        for _ in range(args.trials):
-            fixed, bank, quiet, win = decide(make(*make_args))
+        captures = (make(*make_args) for _ in range(args.trials))
+        detect = partial(decide, thr_fixed=thr_fixed, thr_bank=thr_bank)
+        for fixed, bank, quiet, win in map_captures(pool, detect, captures, args.jobs):
             hits += fixed, bank, quiet
             if bank:
                 wins.append(win)
@@ -116,6 +137,7 @@ def main():
     for snr_db in [-30, -28, -27, -26, -25, -23, -20, 0]:
         (fixed, bank, quiet), _ = run(carrier_capture, snr_db)
         print(f"{snr_db:6d}  {fixed:6.3f}  {bank:6.3f}  {quiet:6.3f}")
+    pool.shutdown()
 
 
 if __name__ == "__main__":
