@@ -277,7 +277,7 @@ count and place three emitters at most (`NOTES.md` 2026-12-23).
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 162 tests, about 30 s
+pytest                                    # 169 tests, about 30 s
 python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
 python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py --jobs 4  # fixed tile against the bank, about 7 min on 4 cores
@@ -308,7 +308,9 @@ src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width
 src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter
 src/rfdrone/classify.py  link or Bluetooth from those three
 src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells, the
-                         phase interferometer, source count and MUSIC
+                         phase interferometer, source count, MUSIC and one capture
+                         per emitter with the others nulled
+src/rfdrone/receiver.py  the whole chain: a bearing and a label for each emitter
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's;

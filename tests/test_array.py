@@ -8,6 +8,7 @@ from rfdrone.array import (
     music_bearings,
     music_spectrum,
     phase_bearing,
+    split_emitters,
     ula_snapshots,
     ula_steering,
 )
@@ -308,3 +309,25 @@ def test_count_sources_refuses_too_few_snapshots():
     x = np.ones((4, 12), dtype=complex)
     with pytest.raises(ValueError):
         count_sources(x, overlap=4)
+
+
+def test_split_gives_each_emitter_back_without_the_other():
+    rng = np.random.default_rng(26)
+    a, b = np.exp(2j * np.pi * rng.uniform(size=(2, 300)))
+    x = ula_snapshots(a, 4, HALF_WAVE_M, FC_HZ, -10.0, noise_power=0.0)
+    x += ula_snapshots(3 * b, 4, HALF_WAVE_M, FC_HZ, 5.0, noise_power=0.0)
+    out = split_emitters(x, HALF_WAVE_M, FC_HZ, [-10.0, 5.0])
+    assert np.allclose(out, [a, 3 * b])
+
+
+def test_split_of_one_emitter_divides_the_noise_by_the_elements():
+    n = 20_000
+    x = ula_snapshots(np.zeros(n), 4, HALF_WAVE_M, FC_HZ, 0.0, noise_power=1.0, rng=27)
+    out = split_emitters(x, HALF_WAVE_M, FC_HZ, [25.0])
+    # mean of n exponential powers: standard error 1/4 / sqrt(n), 0.7 %
+    assert np.mean(np.abs(out) ** 2) == pytest.approx(0.25, rel=0.03)
+
+
+def test_split_refuses_more_emitters_than_elements():
+    with pytest.raises(ValueError):
+        split_emitters(np.ones((2, 100)), HALF_WAVE_M, FC_HZ, [-20.0, 0.0, 20.0])

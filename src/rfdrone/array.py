@@ -198,6 +198,27 @@ def count_sources(x, overlap=1):
     return int(np.argmin(mdl))
 
 
+def split_emitters(x, spacing_m, fc_hz, bearings_deg):
+    """One capture per emitter, each with the other emitters nulled.
+
+    x is (n_elements, n_samples) and the result (n_bearings, n_samples). With A the
+    steering vectors of the bearings as columns, the array receives x = A s + noise, and
+    the least squares estimate of the emitters' own signals s is pinv(A) x: a beam at each
+    bearing with a null at every other one. A lone emitter keeps its level and loses
+    n_elements times in noise. Two emitters close together cost noise instead, as the beam
+    has to put a null next to its own peak: at 10 deg apart near broadside, 4 elements half
+    a wavelength apart give output noise 0.77 times that of one element, at 20 deg 0.30.
+    A null is only as good as its bearing, and an emitter whose bearing is not in the list
+    leaks into every output.
+    """
+    bearings_deg = np.atleast_1d(np.asarray(bearings_deg, dtype=float))
+    x = np.asarray(x)
+    if x.ndim != 2 or bearings_deg.size > x.shape[0]:
+        raise ValueError(f"cannot split snapshots of shape {x.shape} into "
+                         f"{bearings_deg.size} emitters")
+    return np.linalg.pinv(ula_steering(x.shape[0], spacing_m, fc_hz, bearings_deg)) @ x
+
+
 def _noise_subspace(x, n_sources):
     """Eigenvectors of the spatial covariance of x past the n_sources largest."""
     r = x @ x.conj().T / x.shape[1]
