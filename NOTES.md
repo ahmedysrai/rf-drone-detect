@@ -1875,3 +1875,53 @@ packet at -19 dB, the first in any run of this script. This script leaves out th
 runs, a trial on the 0.5 ms packet (seed 1, 400 captures a step from -24 to
 -20 dB) puts the bank 0.4 dB behind the masked tile at 0.5 and 0.6 dB at
 0.9. The README had 0.7, from the 2 to 3 dB steps of the detection table.
+
+## 2026-12-27
+
+Each bearing now has a label. Two ways were tried on seed 1, 25 captures a
+case, link with Bluetooth or a second link at 10, 20 and 40 deg.
+
+The first took the tile `bank_detect` finds on element 0 and the phase step
+of that tile's cells over the elements. It names one emitter per capture.
+With a second link on the air, label and bearing were right in 0.68 to 1.00
+of captures, as the tile holds one packet and some of whatever else shares
+its cells. The link alone at -20 dB was right in 0.64, against 1.00 for the
+other way, since one 0.5 ms tile is a fifth of the packets in the capture.
+
+The second finds the bearings from all strong cells as before, and splits
+the capture with the pseudo-inverse of the steering matrix. The detector
+and classifier run on each output. It labels both emitters, and both were
+right in 1.00 for two links at 20 deg or more, so this is the one kept
+(`split_emitters`, `label_emitters`).
+
+`experiments/labelled_bearings.py --jobs 4`, seed 0, 100 captures a row,
+9 min. Share with the right label within 2 deg, first the drone link, then
+the second emitter:
+
+    link / 2nd dB    10 deg       20 deg       40 deg
+    second link
+    -15 / -15        0.77 0.76    1.00 1.00    1.00 1.00
+    -10 / -10        1.00 0.99    1.00 1.00    1.00 1.00
+      0 /   0        1.00 1.00    1.00 1.00    1.00 1.00
+    -10 /   0        0.99 1.00    1.00 1.00    1.00 1.00
+    Bluetooth
+    -15 / -15        0.84 0.24    0.99 0.90    1.00 1.00
+    -10 / -10        0.99 0.76    1.00 0.98    1.00 0.93
+      0 /   0        1.00 0.38    1.00 0.02    1.00 0.26
+    -10 /   0        0.97 0.35    1.00 0.08    1.00 0.13
+    Wi-Fi (right means a bearing and no label)
+      0 /   0        1.00 0.98    1.00 0.98    1.00 0.99
+    -10 /   0        0.82 0.88    1.00 0.96    1.00 0.97
+
+The link alone is 1.00 from -20 to 0 dB. Wi-Fi at -10 and -15 dB is too
+weak for the strong cells and gets no bearing in most captures (at most
+0.06 do), and the link beside it is 1.00 in all six rows. At 0 dB from 20
+deg up, 0.02 of the Wi-Fi bearings at most were labelled anyway.
+
+Strong Bluetooth gets its bearing but no label. On 25 captures of Bluetooth
+alone at 0 dB (seed 5) the side and quiet checks passed every one and the
+width check 0.32 on one element and 0.16 in the beam, with a median of 13
+bins against the limit of 12. The beam makes it worse, probably because 6 dB
+less noise uncovers more of the skirts. The limit was set on 11-22 against the
+control link and Wi-Fi, before there was Bluetooth. Next: how far it can go
+up before Wi-Fi passes.

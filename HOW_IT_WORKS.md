@@ -23,11 +23,13 @@ the same capture on every array element
   -> cells where some emitter stands out            array.cell_snapshots
   -> how many emitters                              array.count_sources
   -> a bearing for each                             array.music_bearings
+  -> one capture per bearing, the others nulled     array.split_emitters
+  -> the detector and classifier above on each      receiver.label_emitters
 ```
 
-The two halves run separately. The bearing half takes every strong cell in
-the capture, whatever sent it, so nothing yet ties a bearing to a
-detection or to the word "link" (see the limits).
+The first half needs only one antenna and answers for the strongest tile.
+The bearing half takes every strong cell in the capture, whatever sent it.
+The last two steps join them, so each bearing comes out with a label.
 
 A spectrogram cell is 256 samples with a Hann window: 12.8 us by
 78.1 kHz. SNR everywhere is packet power over the noise power in the
@@ -153,6 +155,27 @@ between eigenvalues was tried first, and no ratio suited both a weak link
 and a close pair. $n$ has to be the number of independent snapshots:
 frames overlap by three quarters, so the cells count for a quarter each.
 
+**A label for each bearing.** With the steering vectors of the bearings
+found as the columns of $A$, the array receives $x = A s + n$, and
+
+$$\hat{s} = A^{+} x$$
+
+is the least squares estimate of what each emitter sent. Each row of the
+pseudo-inverse $A^{+}$ is a beam on one emitter with a null on every other.
+The detector and classifier then run on each row as if it came from one
+antenna. Their thresholds still hold because they compare with the median
+cell of the same capture, and the beam only changes the noise level.
+
+The other way was to keep the tile found on one antenna and take the
+bearing of its cells. That names the strongest emitter only, and in a trial
+the label and bearing were right in 0.64 to 1.00 of captures with the link
+alone or beside a second link (`NOTES.md` 2026-12-27).
+
+A lone emitter gains 6 dB on the noise with four elements. For a close pair
+the null falls next to the beam's own peak and costs noise: 10 deg apart
+near broadside the output noise is 0.77 of one element's, at 5 deg 2.8
+times.
+
 ## What is simulated
 
 Everything: the project is simulation based, and `links.py`, `noise.py`
@@ -198,6 +221,9 @@ from. The main figures, all seed 0:
   detector does.
 * Two links 10 deg apart at -10 dB each: both placed within 2 deg in 0.96
   of 100 captures. At 5 deg apart, 0.20.
+* The drone link beside Bluetooth, a second link or Wi-Fi, 20 deg or more
+  apart and from -15 to 0 dB: its bearing within 2 deg and labelled a link
+  in 0.99 or more of 100 captures a case.
 
 The classifier's confusion matrix over every emitter in its table, 100
 captures sent per emitter and SNR, counting those the bank detected:
@@ -231,6 +257,7 @@ Install with `pip install -e .[dev,plot]` first.
 | link or Bluetooth | `python experiments/classify_links.py` | 17 min |
 | bearing table and its figure | `python experiments/bearing_error.py --plot figures/bearing_error_vs_snr.png` | 10 min |
 | two emitters, source count | `python experiments/two_emitters.py --jobs 4` | 5 min |
+| bearings with labels | `python experiments/labelled_bearings.py --jobs 4` | 9 min |
 
 The 5 and 10 MHz off-centre runs are the second command with another
 `--wifi-fc-mhz`. The trial runs that set thresholds and cuts used other
@@ -238,11 +265,14 @@ seeds and are written up in `NOTES.md` under their dates.
 
 ## Limits and what would come next
 
-* Bearings are not matched to detections. With a link and a Bluetooth
-  headset on the air the output is a class for the strongest tile and two
-  bearings, without saying which is which. Running the array half on one
-  detected tile at a time would fix that and is the next step.
-* The classifier gives one answer per capture, for the strongest tile.
+* Strong Bluetooth mostly gets a bearing without a label. Its packets
+  occupy about 13 bins at 0 dB and the width limit is 12. Raising the limit
+  without letting Wi-Fi through is the next step.
+* On a single antenna the classifier gives one answer per capture, for the
+  strongest tile. `label_emitters` needs the array.
+* The nulls assume an ideal array. Phase errors between the channels would
+  fill them in, and a strong emitter would then leak into the others'
+  beams.
 * Only a narrowband hopping link is looked for. A drone's OFDM video
   downlink is wideband, so the mask treats it as Wi-Fi.
 * Two emitters 10 deg apart or less can be counted as one at low SNR,

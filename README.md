@@ -4,7 +4,7 @@ Finds the control link of a small drone in a 20 MHz wide SDR capture, with
 a Wi-Fi channel on the air in the same band, and tells it apart from
 Bluetooth, the other hopping emitter in the 2.4 GHz band. With a small
 antenna array it also estimates the bearing, for more than one emitter at
-a time.
+a time, and says which bearing is the drone link.
 
 Every capture comes from the simulator in `src/rfdrone`: a frequency
 hopping control link (binary CPFSK packets on a 1 MHz grid, 2 ms dwell,
@@ -273,6 +273,41 @@ above drops by more than 0.02. A close pair counted as one comes back as
 a single bearing with nothing to mark it as a mix. Four elements can
 count and place three emitters at most (`NOTES.md` 2026-12-23).
 
+## Which bearing is the drone
+
+`label_emitters` in `src/rfdrone/receiver.py` runs the whole chain on one
+array capture and returns a bearing and a label for each emitter. It finds
+the bearings as above, then splits the capture into one per bearing, each a
+beam on its emitter with a null on the others, and runs the detector and
+the classifier on every one. The label is link, Bluetooth, or none where
+the detector finds no hopping emitter in that beam, which is the right
+answer for Wi-Fi.
+
+`experiments/labelled_bearings.py` counts a capture as right when a bearing
+within 2 deg of the emitter carries the right label. Four elements, 100
+captures a row, seed 0; the last column is the mean number of labelled
+bearings per capture that are near no emitter.
+
+| second emitter | link SNR | its SNR | apart | link right | second right | stray labels |
+|---|---|---|---|---|---|---|
+| none | -20 dB | | | 1.00 | | 0.00 |
+| another link | -15 dB | -15 dB | 10 deg | 0.77 | 0.76 | 0.42 |
+| another link | -15 dB | -15 dB | 20 deg | 1.00 | 1.00 | 0.00 |
+| another link | -10 dB | 0 dB | 10 deg | 0.99 | 1.00 | 0.01 |
+| Bluetooth | -15 dB | -15 dB | 10 deg | 0.84 | 0.24 | 0.44 |
+| Bluetooth | -15 dB | -15 dB | 20 deg | 0.99 | 0.90 | 0.10 |
+| Bluetooth | -10 dB | -10 dB | 20 deg | 1.00 | 0.98 | 0.00 |
+| Bluetooth | -10 dB | 0 dB | 20 deg | 1.00 | 0.08 | 0.00 |
+| Wi-Fi | -10 dB | 0 dB | 10 deg | 0.82 | 0.88 | 0.18 |
+| Wi-Fi | -10 dB | 0 dB | 20 deg | 1.00 | 0.96 | 0.00 |
+
+From 20 deg apart the link is right in 0.99 or more of captures beside
+every second emitter and level tried. At 10 deg and -15 dB the bearings
+themselves are often over 2 deg out, or the pair is counted as one, and the
+labels go with them. Bluetooth at 0 dB gets its bearing but mostly no label:
+the 12 bin width limit turns it down, as it does on a single antenna
+(`NOTES.md` 2026-12-27).
+
 ## Run it
 
 ```sh
@@ -285,6 +320,7 @@ python experiments/link_features.py       # spread of the classifier's measureme
 python experiments/classify_links.py      # classifier table, about 17 min
 python experiments/bearing_error.py       # bearing error table, about 10 min
 python experiments/two_emitters.py --jobs 4  # two emitters at once, about 5 min on 4 cores
+python experiments/labelled_bearings.py --jobs 4  # bearings with labels, about 9 min on 4 cores
 ```
 
 To redraw the figures, install the plot extra and add `--plot`:
@@ -315,7 +351,8 @@ experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's;
                          bearing_error.py the bearing table;
-                         two_emitters.py the one with a second emitter
+                         two_emitters.py the one with a second emitter;
+                         labelled_bearings.py the one with labels
 figures/                 detection_vs_snr.png and bearing_error_vs_snr.png, drawn by
                          detection_curves.py and bearing_error.py with --plot
 HOW_IT_WORKS.md          the method step by step, what the simulator assumes, limits
