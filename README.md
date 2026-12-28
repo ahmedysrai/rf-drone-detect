@@ -298,19 +298,18 @@ bearings per capture that are near no emitter.
 | another link | -15 dB | -15 dB | 10 deg | 0.77 | 0.76 | 0.42 |
 | another link | -15 dB | -15 dB | 20 deg | 1.00 | 1.00 | 0.00 |
 | another link | -10 dB | 0 dB | 10 deg | 0.99 | 1.00 | 0.01 |
-| Bluetooth | -15 dB | -15 dB | 10 deg | 0.84 | 0.24 | 0.44 |
+| Bluetooth | -15 dB | -15 dB | 10 deg | 0.85 | 0.24 | 0.44 |
 | Bluetooth | -15 dB | -15 dB | 20 deg | 0.99 | 0.90 | 0.10 |
-| Bluetooth | -10 dB | -10 dB | 20 deg | 1.00 | 0.98 | 0.00 |
-| Bluetooth | -10 dB | 0 dB | 20 deg | 1.00 | 0.08 | 0.00 |
+| Bluetooth | -10 dB | -10 dB | 20 deg | 1.00 | 1.00 | 0.00 |
+| Bluetooth | -10 dB | 0 dB | 20 deg | 1.00 | 1.00 | 0.00 |
 | Wi-Fi | -10 dB | 0 dB | 10 deg | 0.82 | 0.88 | 0.18 |
 | Wi-Fi | -10 dB | 0 dB | 20 deg | 1.00 | 0.96 | 0.00 |
 
 From 20 deg apart the link is right in 0.99 or more of captures beside
 every second emitter and level tried. At 10 deg and -15 dB the bearings
 themselves are often over 2 deg out, or the pair is counted as one, and the
-labels go with them. Bluetooth at 0 dB gets its bearing but mostly no label:
-the 12 bin width limit turns it down, as it does on a single antenna
-(`NOTES.md` 2026-12-27).
+labels go with them. Bluetooth at 0 dB is right in 0.99 or more at 10, 20
+and 40 deg (`NOTES.md` 2026-12-28).
 
 ## Run it
 

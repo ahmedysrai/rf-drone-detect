@@ -1984,3 +1984,19 @@ before. Bluetooth at 0 and 20 dB is now found in nearly every capture with a
 packet, and called Bluetooth in 97 of 100 and 97 of 97 (every slot), 94 of
 95 and 95 of 96 (60 %), 62 of 62 twice (30 %). At 0 dB with every slot in
 use it was 0.91 before, on few captures.
+
+`labelled_bearings.py --jobs 4`, seed 0, same captures as 12-27. The second
+link and Wi-Fi rows and the link alone repeat exactly. Bluetooth, share with
+the right label within 2 deg, drone link then Bluetooth, with the Bluetooth
+share of 12-27 in brackets:
+
+    link / BT dB     10 deg              20 deg              40 deg
+    -15 / -15        0.85 0.24 (0.24)    0.99 0.90 (0.90)    1.00 1.00 (1.00)
+    -10 / -10        0.99 0.76 (0.76)    1.00 1.00 (0.98)    1.00 1.00 (0.93)
+      0 /   0        1.00 1.00 (0.38)    1.00 0.99 (0.02)    1.00 1.00 (0.26)
+    -10 /   0        0.97 0.99 (0.35)    1.00 1.00 (0.08)    1.00 1.00 (0.13)
+
+So the missing label was the width limit and nothing else. What is left at 10
+deg and -15 dB is the bearings, as before.
+
+`tile_bank.py` gives the same numbers as listed on 12-03 and 12-04.
