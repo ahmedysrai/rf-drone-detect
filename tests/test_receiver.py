@@ -42,7 +42,7 @@ def noise(rng):
 
 
 def labels(x, thr):
-    return label_emitters(x, HALF_WAVE_M, FC_HZ, FS_HZ, thr, max_bins=12, quiet_max=0.0)
+    return label_emitters(x, HALF_WAVE_M, FC_HZ, FS_HZ, thr, max_bins=16, quiet_max=0.0)
 
 
 @pytest.mark.parametrize("link_deg, bt_deg", [(-20.0, 15.0), (15.0, -20.0)])
@@ -54,6 +54,17 @@ def test_link_and_bluetooth_each_get_their_own_label(bank_thr, link_deg, bt_deg)
     found = sorted(labels(x, bank_thr), key=lambda f: f[1])
     assert [label for _, label in found] == [BLUETOOTH, LINK]
     assert [b for b, _ in found] == pytest.approx([bt_deg, link_deg], abs=1.0)
+
+
+def test_strong_bluetooth_is_labelled(bank_thr):
+    # at 0 dB its skirts clear the floor over 11 to 16 bins, 13 in the median capture
+    rng = np.random.default_rng(34)
+    for _ in range(3):
+        x = noise(rng)
+        x += on_array(bluetooth_br(FS_HZ, DURATION_S, rng=rng, **BT_KW)[0], 10.0, 0)
+        (bearing, label), = labels(x, bank_thr)
+        assert label == BLUETOOTH
+        assert bearing == pytest.approx(10.0, abs=1.0)
 
 
 def test_wifi_gets_a_bearing_but_no_label(bank_thr):

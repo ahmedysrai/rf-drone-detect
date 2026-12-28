@@ -24,7 +24,7 @@ sub-band stays masked while it stays raised, so a weak burst that only
 crosses the limit now and then is masked whole. Masked cells are scaled
 by the level of the cells around them, not blanked, so a packet that sits
 under a Wi-Fi burst keeps its margin over the Wi-Fi. A
-detection then has to occupy 12 bins (940 kHz) or fewer, which a Wi-Fi
+detection then has to occupy 16 bins (1.25 MHz) or fewer, which a Wi-Fi
 burst does not, and its energy in the patch's bins over the 256 frames
 around it has to add up to 80 frames (1 ms) of the patch's level or
 less, which a carrier that stays on does not. A wideband energy detector
@@ -61,7 +61,7 @@ burst power over the noise.
 | Wi-Fi alone at -10 dB, 15 MHz off centre (false alarms) | 0.015 | 0.020 | 0.025 |
 | carrier alone at -20 dB (false alarms) | 0.010 | 0.000 | 0.000 |
 | Bluetooth alone at -15 dB | 0.010 | 0.985 | 0.985 |
-| Bluetooth alone at 10 dB | 0.995 | 0.340 | 0.445 |
+| Bluetooth alone at 10 dB | 0.995 | 0.995 | 0.995 |
 
 ![Detection rate against link SNR](figures/detection_vs_snr.png)
 
@@ -93,13 +93,12 @@ picks up carriers the fixed tile does not see.
 
 Bluetooth is detected as a hopping link too, which is right for a
 detector but means a detection alone does not say "drone". With a packet
-in every 625 us slot, both tile detectors find it in 0.96 or more of
-captures at -15 and -10 dB, and about 5 dB later than the drone link at
-the floor. From 0 dB
-up the width limit turns some of it down (the bank passes 0.28 to 0.71
-at 0 to 20 dB), only because the GFSK packet is about as wide as the
-limit (`NOTES.md` 2026-12-09). Telling the two apart is the classifier's
-job, below.
+in every 625 us slot, both tile detectors find it in 0.94 or more of
+captures from -15 to 20 dB, and about 5 dB later than the drone link at
+the floor. A strong Bluetooth packet mostly takes 11 to 16 bins, which
+is what set the width limit; an earlier limit of 12 bins turned most of
+it down (`NOTES.md` 2026-12-28). Telling the two apart is the
+classifier's job, below.
 
 How far to trust these numbers:
 
@@ -126,6 +125,12 @@ How far to trust these numbers:
   Busier channels, more than one network and short frames are untested. A
   weak burst under 0.8 ms has to raise its sub-band further before the
   mask takes it out.
+* A Wi-Fi channel that the edge of the capture cuts down to about
+  1.3 MHz or less passes as a hopping link, because so little of it is
+  left for the mask to see and it is within the width limit. With 1.1 MHz
+  of a 0 dB channel inside, 50 of 60 captures were a false alarm
+  (`NOTES.md` 2026-12-28). Tuned to 2441 MHz, no channel of the 2.4 GHz
+  plan is cut that way; tuned to 2440 MHz, channel 10 is.
 * The masked threshold equals the plain tile's (4.27 dB) because the mask
   flagged no cell in 500 noise-only test captures.
 
@@ -157,8 +162,8 @@ added afterwards, and no cut was changed for them.
 | link at 400 kbaud, 1.25 ms dwell | tuned | 0.99 | 1.00 | 1.00 | 1.00 |
 | 4 held-out link variants | held out | 0.88 to 1.00 | 1.00 | 1.00 | 1.00 |
 | link at 450 kbaud, 2.5 ms dwell, 2 ms packet | see below | 0.95 | 1.00 | 1.00 | 1.00 |
-| Bluetooth, every slot | tuned | 0.88 | 0.99 | 0.91 | 1.00 |
-| Bluetooth, 60 % and 30 % of slots | held out | 0.86, 0.92 | 1.00, 0.97 | 0.97, 1.00 | 1.00, 1.00 |
+| Bluetooth, every slot | tuned | 0.88 | 0.99 | 0.97 | 1.00 |
+| Bluetooth, 60 % and 30 % of slots | held out | 0.86, 0.92 | 1.00, 0.97 | 0.99, 1.00 | 0.99, 1.00 |
 
 The 400 and 450 kbaud links are the hard rows: both are as wide as
 Bluetooth and start on its slot grid, so the first two measurements say
@@ -173,10 +178,9 @@ A link as wide as Bluetooth whose packets and gaps happen to fit a
 Bluetooth packet type, 0.3 ms every slot for instance, would still be
 called Bluetooth. The other misreads are at -15 dB, where only one
 measurement has a say (two starts with a 4 or 5 ms dwell, or a dwell on
-the slot grid) and the core fraction spreads across the cut. Bluetooth's
-0 and 20 dB columns rest on few captures (18 to 65), as the width limit
-turns most of it down there. Noise-only false detections, 5 in 100, are
-classified either way; the classifier has no "nothing" answer of its own.
+the slot grid) and the core fraction spreads across the cut. Noise-only
+false detections, 5 in 100, are classified either way; the classifier has
+no "nothing" answer of its own.
 
 ## Bearing
 
@@ -312,7 +316,7 @@ the 12 bin width limit turns it down, as it does on a single antenna
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 169 tests, about 30 s
+pytest                                    # 171 tests, about 30 s
 python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
 python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py --jobs 4  # fixed tile against the bank, about 7 min on 4 cores

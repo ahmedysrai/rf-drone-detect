@@ -455,18 +455,27 @@ def bank_thr_400():
 def test_bank_detect_finds_packets_that_hop(rng, bank_thr_400):
     iq = np.sqrt(0.1) * (_tone_bursts(400, [(50, 39)]) + _tone_bursts(400, [(250, 39)], 4.1e6)) \
         + complex_noise(256 * 400, 1.0, rng)
-    assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) == (39, 1)
+    assert bank_detect(iq, bank_thr_400, max_bins=16, quiet_max=0.0) == (39, 1)
 
 
 def test_bank_detect_rejects_a_carrier_the_bank_alone_detects(rng, bank_thr_400):
     iq = np.sqrt(0.01) * _tone_bursts(400, [(0, 400)]) + complex_noise(256 * 400, 1.0, rng)
     assert (tile_bank_statistic(iq, mask_wideband=True) > bank_thr_400).any()
-    assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) is None
+    assert bank_detect(iq, bank_thr_400, max_bins=16, quiet_max=0.0) is None
 
 
 def test_bank_detect_rejects_wifi(rng, bank_thr_400):
     iq = _wifi_in_noise(rng, 100, 256 * 400, 1.0)
-    assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) is None
+    assert bank_detect(iq, bank_thr_400, max_bins=16, quiet_max=0.0) is None
+
+
+def test_width_limit_rejects_the_edge_of_a_wifi_channel(rng, bank_thr_400):
+    # 1.5 MHz of the channel inside the capture, too little of it for the mask to flag
+    xs = [_wifi_in_noise(rng, 256 * 100, 256 * 400, 1.0, fc_hz=16.8e6) for _ in range(12)]
+    passed = {m: sum(bank_detect(x, bank_thr_400, max_bins=m, quiet_max=0.0) is not None
+                     for x in xs) for m in (16, 40)}
+    assert passed[40] >= 6
+    assert passed[16] <= passed[40] / 2
 
 
 def test_hann_var_factor_matches_noise_side_bins(rng):
@@ -516,7 +525,7 @@ def test_bank_detect_rejects_weak_wifi_off_centre(rng, bank_thr_400):
     xs = [_wifi_in_noise(rng, 256 * 100, 256 * 400, 0.15, fc_hz=15e6) for _ in range(20)]
     seen = sum((tile_bank_statistic(x, mask_wideband=True) > bank_thr_400).any() for x in xs)
     assert seen >= 8
-    assert sum(bank_detect(x, bank_thr_400, max_bins=12, quiet_max=0.0) is not None
+    assert sum(bank_detect(x, bank_thr_400, max_bins=16, quiet_max=0.0) is not None
                for x in xs) <= 2
 
 
@@ -543,7 +552,7 @@ def test_span_still_counts_wifi_under_the_tile(rng):
 def test_bank_detect_keeps_a_packet_beside_another_emitter(rng, bank_thr_400):
     iq = np.sqrt(0.1) * (_tone_bursts(400, [(50, 39)]) + _tone_bursts(400, [(250, 39)], 4.1e6)) \
         + np.sqrt(0.02) * _comb(400, 50, 39) + complex_noise(256 * 400, 1.0, rng)
-    assert bank_detect(iq, bank_thr_400, max_bins=12, quiet_max=0.0) == (39, 1)
+    assert bank_detect(iq, bank_thr_400, max_bins=16, quiet_max=0.0) == (39, 1)
 
 
 def test_spectrogram_cache_follows_the_capture_not_the_array(rng):

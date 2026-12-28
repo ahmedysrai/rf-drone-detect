@@ -82,8 +82,11 @@ or a miss that the tables showed:
 * Side: if the bins on either side of the tile are clearly above the
   noise floor, the tile is measured against them instead. This removes
   Wi-Fi too weak for the mask.
-* Width: at most 12 bins (940 kHz) may be occupied within 1.25 MHz of
-  the tile. This removes wideband signals the mask left.
+* Width: at most 16 bins (1.25 MHz) may be occupied within 1.25 MHz of
+  the tile. A strong Bluetooth packet reaches 16 and a control packet 12.
+  Wi-Fi inside the band seldom gets this far, as the mask has already
+  taken it out. What the check removes is a Wi-Fi channel mostly outside
+  the capture, with a strip at the edge too narrow for the mask.
 * Quiet: the tile's bins must fall back to the noise somewhere else in
   the capture. A hopping link leaves its channel and a carrier does not.
 
@@ -265,9 +268,10 @@ seeds and are written up in `NOTES.md` under their dates.
 
 ## Limits and what would come next
 
-* Strong Bluetooth mostly gets a bearing without a label. Its packets
-  occupy about 13 bins at 0 dB and the width limit is 12. Raising the limit
-  without letting Wi-Fi through is the next step.
+* A Wi-Fi channel with about 1.3 MHz or less inside the capture passes
+  for a hopping link. A narrower width limit only makes that strip
+  narrower, and loses Bluetooth. Turning down an emitter that touches the
+  band edge is the next thing to try.
 * On a single antenna the classifier gives one answer per capture, for the
   strongest tile. `label_emitters` needs the array.
 * The nulls assume an ideal array. Phase errors between the channels would

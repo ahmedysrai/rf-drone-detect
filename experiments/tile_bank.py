@@ -1,6 +1,6 @@
 """The fixed 39 x 2 tile against the bank of tile sizes, on links with other packet lengths.
 
-Both detectors mask wideband cells first and apply the 12-bin width gate, as the "masked"
+Both detectors mask wideband cells first and apply the 16-bin width gate, as the "masked"
 column of detection_curves.py does; the bank applies it with the tile that won. The fixed
 tile's threshold is the 99th percentile of its noise-only values and the bank's come from
 detect.bank_thresholds at 1 %, all from the same noise captures. The link is the one in

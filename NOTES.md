@@ -1925,3 +1925,62 @@ bins against the limit of 12. The beam makes it worse, probably because 6 dB
 less noise uncovers more of the skirts. The limit was set on 11-22 against the
 control link and Wi-Fi, before there was Bluetooth. Next: how far it can go
 up before Wi-Fi passes.
+
+## 2026-12-28
+
+The width limit goes from 12 to 16 bins. Trial on seed 1, 200 captures a
+row, bank thresholds from 1000 noise captures: the width of every capture
+that the bank, the side check and the quiet check passed.
+
+                      min  median  max    pass at 12   14     15     16
+    link, any SNR       2   3 to 6   8      0.985 to 1.000 at all four
+    500 kbaud link      2   3 to 9  12      no change from 12 up
+    Bluetooth  0 dB     6    13     16        0.260  0.895  0.965  0.990
+    Bluetooth 10 dB    10    13     14        0.465  0.990  0.990  0.990
+    Bluetooth 20 dB    11    12     14        0.635  0.990  0.990  0.990
+
+In a beam on a 4 element array, with a link 20 deg away, 100 captures at
+0 dB: 0.11 at 12 and 0.99 at 16. The missing one is
+probably a capture without a packet in the band (1.2 % have none, 12-09).
+
+Wi-Fi did not set an upper bound where I expected it. Centred, 5, 10 and 15
+MHz off, from -10 to 20 dB, the widest capture that got as far as the width
+check was 5 bins, so those are noise and any limit gives the same rate. The mask
+has taken the rest. The limit does its work when only a strip of the
+channel is inside the capture, too narrow for the mask. Share of
+captures that pass, Wi-Fi alone at 0 dB (200 captures at 17.5 and 17 MHz,
+60 at the other two, with thresholds from 300 noise captures):
+
+    offset     inside     12     16     no limit
+    17.5 MHz   0.8 MHz   0.865  0.865  0.865
+    17.2 MHz   1.1 MHz   0.25   0.83   0.83
+    17 MHz     1.3 MHz   0.025  0.73   0.82
+    16.8 MHz   1.5 MHz   0.02   0.08   0.57
+
+So 12 bins already let a strip under about 0.9 MHz through, which was not
+written down anywhere, and 16 moves that to about 1.3 MHz. With the capture
+on 2441 MHz the narrowest cut channel is channel 10, 2.3 MHz of it inside,
+and with a channel 16 MHz off 4 of 60 captures passed at 0 dB and 3 of 60 at
+10 dB, all 1 to 4 bins wide, so the limit has no part in it. On 2440 MHz it
+is 1.3 MHz of channel 10. I took 16 for Bluetooth and list the strip as a
+limit. A check that the emitter does not touch the band edge would deal with
+both widths; not tried.
+
+Full runs, seed 0. detection_curves.py centred and 15 MHz off are the
+README's commands. For 5 and 10 MHz off only the Wi-Fi alone and Bluetooth
+tables were worked out again, on the same captures: a higher limit can only
+add detections, so the link rows cannot have dropped. The link, carrier
+and mixed tables did not change in any row the README quotes, and Wi-Fi
+alone stays at 0.030 or less for masked and 0.025 or less for the bank. The
+figure is the same file. Bluetooth alone, lowest of the four runs:
+
+    snr_db    masked   bank    bank with 12 bins (12-26)
+      0       0.940    0.980   0.28 to 0.71 over
+     10       0.975    0.975   0 to 20 dB
+     20       0.995    0.995
+
+classify_links.py: every link row and the -15 and -10 dB Bluetooth rows as
+before. Bluetooth at 0 and 20 dB is now found in nearly every capture with a
+packet, and called Bluetooth in 97 of 100 and 97 of 97 (every slot), 94 of
+95 and 95 of 96 (60 %), 62 of 62 twice (30 %). At 0 dB with every slot in
+use it was 0.91 before, on few captures.

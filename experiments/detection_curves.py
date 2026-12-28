@@ -66,10 +66,12 @@ LINK = {"channels_hz": np.arange(-8, 9) * 1e6, "dwell_s": 2e-3, "packet_s": 0.5e
 # Burst length and mean gap are assumptions (about a 1500 byte frame at 6 Mbit/s, and a
 # lightly loaded channel), not measured traffic.
 WIFI = {**WIFI_20MHZ, "fc_hz": 0.0, "burst_s": 2e-3, "gap_s": 5e-3}
-# "narrow" is the tile detector plus a limit on occupied bandwidth (78.1 kHz bins). 12 bins
-# sits between the 2 to 9 a control packet gave and the 18 or more of a Wi-Fi burst at
-# -5 dB, in a trial run on seed 1 (NOTES.md, 2026-11-22). The tables below use seed 0.
-MAX_BINS = 12
+# "narrow" is the tile detector plus a limit on occupied bandwidth (78.1 kHz bins). 16 bins
+# (1.25 MHz) is the widest a strong Bluetooth packet came out in a trial run on seed 1; a
+# control packet gave 12 or fewer. Wi-Fi inside the band is the mask's job. The limit is for
+# a Wi-Fi channel the band edge cuts to a strip, and a strip under about 1.3 MHz gets past
+# it (NOTES.md, 2026-12-28). The tables below use seed 0.
+MAX_BINS = 16
 # "short" adds a limit on burst length (12.8 us frames). A packet is 39 frames. 80 frames
 # sits above every link value in a trial run on seed 1 (79 at most, link at -20 dB with
 # 0 dB Wi-Fi) and under the 69 to 77 of a carrier just strong enough to be detected (1st
