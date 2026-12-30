@@ -321,11 +321,27 @@ themselves are often over 2 deg out, or the pair is counted as one, and the
 labels go with them. Bluetooth at 0 dB is right in 0.99 or more at 10, 20
 and 40 deg (`NOTES.md` 2026-12-28).
 
+## Scan a recording
+
+```sh
+python -m rfdrone.scan capture.cs8 --fc-mhz 2441
+```
+
+This runs the tile bank and the classifier over a capture file, one 10 ms
+block at a time, and prints a line for each block with a hopping emitter
+in it: the time, the frequency, and link or Bluetooth. The file has to be
+20 MS/s interleaved I and Q, as float32 (`.cf32`), int16 (`.cs16`) or int8
+(`.cs8`, what `hackrf_transfer` writes). It gives one answer per block, for
+the strongest emitter, and noise alone sets off about 1 block in 100, so
+a link shows as lines block after block and a single line means
+little. So far it has read files written by the simulator, 8 bit ones
+included; the detection rates above come from the same simulator.
+
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 177 tests, about 30 s
+pytest                                    # 184 tests, about 40 s
 python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
 python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py --jobs 4  # fixed tile against the bank, about 7 min on 4 cores
@@ -362,6 +378,7 @@ src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells, the
                          phase interferometer, source count, MUSIC and one capture
                          per emitter with the others nulled
 src/rfdrone/receiver.py  the whole chain: a bearing and a label for each emitter
+src/rfdrone/scan.py      command that looks for a link in a capture file
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's;

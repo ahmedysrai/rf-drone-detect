@@ -278,6 +278,18 @@ def bank_thresholds(noise_stats, p_fa):
     return rate(hi)[1]
 
 
+# Limits for bank_detect. 16 bins (1.25 MHz) is the widest a strong Bluetooth packet came out
+# in a trial run on seed 1; a control packet gave 12 or fewer. Wi-Fi inside the band is the
+# mask's job. The limit is for a Wi-Fi channel the band edge cuts to a strip, and a strip
+# under about 1.3 MHz gets past it to the band edge check (NOTES.md, 2026-12-28).
+MAX_BINS = 16
+# A hopping link leaves the winning tile's bins, so its quietest stretch there holds only
+# noise and quiet_level comes out below 0: the lowest of many noisy stretches. In a trial run
+# on seed 1 it was -0.04 at most on packets of 0.125 to 2 ms (2 ms at -20 dB), and a carrier
+# detected at -25 dB was over 0 in 0.95 of captures (NOTES.md, 2026-12-04).
+QUIET_MAX = 0.0
+
+
 def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, stats=None,
                 span=16, edge_max=0.2):
     """Tile bank detector with the Wi-Fi mask and side, width, quiet and band edge checks.
@@ -369,6 +381,17 @@ def _peak_tile(P, n_frames, n_bins):
         raise ValueError(f"tile {n_frames}x{n_bins} larger than spectrogram {P.shape}")
     t = _box_mean(P, n_frames, n_bins)
     return np.unravel_index(t.argmax(), t.shape)
+
+
+def tile_position(iq, n_frames, n_bins, fs_hz, nfft=256, mask_wideband=False):
+    """(start_s, freq_hz) of the strongest n_frames x n_bins tile.
+
+    start_s counts from the start of the capture, and freq_hz is the tile's centre as an
+    offset from the capture centre. It is good to about a bin, since the tile that wins
+    may sit one off the packet.
+    """
+    f0, b0 = _peak_tile(_spectrogram_and_floor(iq, nfft, mask_wideband)[0], n_frames, n_bins)
+    return float(f0 * nfft / fs_hz), float((b0 + (n_bins - 1) / 2 - nfft // 2) * fs_hz / nfft)
 
 
 def occupied_bins(iq, n_frames, n_bins, nfft=256, k_sigma=3.0, drop_db=20.0,

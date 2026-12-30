@@ -283,6 +283,11 @@ seeds and are written up in `NOTES.md` under their dates.
 * The simulated passband is flat up to the edge. A receiver's filter rolls
   off there, and a strip that fades out before the edge would look more
   like a packet to the band edge check.
+* `rfdrone.scan` takes files at 20 MS/s only, since the tile sizes and
+  thresholds are set for that rate and 10 ms blocks. It subtracts each
+  block's mean, which removes the spike a direct conversion receiver
+  leaves at its centre frequency. Other spurs stay in, and one stronger
+  than the link hides it.
 * On a single antenna the classifier gives one answer per capture, for the
   strongest tile. `label_emitters` needs the array.
 * The nulls assume an ideal array. Phase errors between the channels would

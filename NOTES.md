@@ -2071,3 +2071,28 @@ label on the strip, and detections by one element alone:
 
 At 10 deg and -20 dB the strip still picks up a label in 0.23. I have not
 looked into why.
+
+A file can be scanned now: `python -m rfdrone.scan`. Until today the
+detectors only ran inside the experiment scripts. The command needs the
+bank thresholds without drawing 2000 noise captures first, so they are
+stored, from the draws `detection_curves.py` makes at seed 0.
+
+Two things a file has that the simulator's captures do not. The first is
+the spike at the centre frequency of a direct conversion receiver. With a
+constant 3 dB over the noise power added, the bank found the link in 0 of
+100 captures at -22, -20 and -15 dB: the spike is the strongest tile, the
+quiet check turns it down and the link is never looked at. Taking the mean
+off each block brings back every one. The second is few bits. Share found
+and labelled link, 100 captures a row on seed 1, captures rounded to 8 bit
+integers with the noise at the given rms (counts, I and Q together):
+
+    snr_db   no rounding   rms 12   rms 4   rms 2
+     -22        0.48        0.44     0.43    0.39
+     -20        0.94        0.94     0.94    0.88
+     -15        1.00        1.00     1.00    1.00
+
+So 8 bits are plenty as long as the gain puts the noise over a few counts.
+Strong signals clipping were not tried.
+
+One second of 8 bit file, half noise and half link at -15 dB: 50 lines in
+the 50 blocks with the link, none in the others, in 8 s on one core.

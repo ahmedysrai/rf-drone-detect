@@ -39,6 +39,8 @@ from itertools import islice
 import numpy as np
 
 from rfdrone.detect import (
+    MAX_BINS,
+    QUIET_MAX,
     TILE_BANK,
     bank_detect,
     bank_thresholds,
@@ -67,24 +69,11 @@ LINK = {"channels_hz": np.arange(-8, 9) * 1e6, "dwell_s": 2e-3, "packet_s": 0.5e
 # Burst length and mean gap are assumptions (about a 1500 byte frame at 6 Mbit/s, and a
 # lightly loaded channel), not measured traffic.
 WIFI = {**WIFI_20MHZ, "fc_hz": 0.0, "burst_s": 2e-3, "gap_s": 5e-3}
-# "narrow" is the tile detector plus a limit on occupied bandwidth (78.1 kHz bins). 16 bins
-# (1.25 MHz) is the widest a strong Bluetooth packet came out in a trial run on seed 1; a
-# control packet gave 12 or fewer. Wi-Fi inside the band is the mask's job. The limit is for
-# a Wi-Fi channel the band edge cuts to a strip, and a strip under about 1.3 MHz gets past
-# it (NOTES.md, 2026-12-28). The bank turns that down by its band edge check; "narrow",
-# "masked" and "short" do not have it. The tables below use seed 0.
-MAX_BINS = 16
 # "short" adds a limit on burst length (12.8 us frames). A packet is 39 frames. 80 frames
 # sits above every link value in a trial run on seed 1 (79 at most, link at -20 dB with
 # 0 dB Wi-Fi) and under the 69 to 77 of a carrier just strong enough to be detected (1st
 # and 5th percentiles at -25 dB). NOTES.md, 2026-12-02; the tables below use seed 0.
 MAX_FRAMES = 80
-# "bank" asks the winning tile's bins to go quiet somewhere else in the capture. A hopping
-# link leaves them, so its quietest stretch there holds only noise and quiet_level comes
-# out below 0: the lowest of many noisy stretches. In a trial run on seed 1 it was -0.04 at
-# most on packets of 0.125 to 2 ms (2 ms at -20 dB), and a carrier detected at -25 dB was
-# over 0 in 0.95 of captures (NOTES.md, 2026-12-04).
-QUIET_MAX = 0.0
 # Bluetooth with the capture tuned to 2441 MHz, so 19 of its 79 channels fit, and a packet
 # in every slot: a busy link, an assumption standing in for audio or file transfer.
 BT = {**BT_BR, "channels_hz": BT_CHANNELS_HZ - 2441e6, "slot_use": 1.0}
