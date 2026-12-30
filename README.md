@@ -35,10 +35,11 @@ A second detector does without the packet shape: a bank of 15 tile sizes
 the width limit counted only within 1.25 MHz of the winning tile, and in
 place of the length limit a check that the winning tile's bins go quiet
 somewhere else in the capture, which a hopping link does and a carrier
-does not. When the bins either side of
-the winning tile sit clearly above the noise floor, the tile is measured
-against them instead, so Wi-Fi too weak for the mask cannot lift it over
-its threshold.
+does not. It also turns down an emitter that fills every bin from the
+tile to the edge of the capture, as a Wi-Fi channel cut by that edge
+does. When the bins either side of the winning tile sit clearly above the
+noise floor, the tile is measured against them instead, so Wi-Fi too weak
+for the mask cannot lift it over its threshold.
 `HOW_IT_WORKS.md` explains the method, the classifier and the bearing
 estimate included. `NOTES.md` has every step of the way there, with the
 numbers that led to it.
@@ -58,7 +59,7 @@ burst power over the noise.
 | link at -20 dB, Wi-Fi 0 dB centred | 0.800 | 0.965 | 0.935 |
 | link at -20 dB, Wi-Fi 0 dB, 15 MHz off centre | 0.530 | 1.000 | 0.975 |
 | Wi-Fi alone at -5 dB, centred (false alarms) | 0.795 | 0.000 | 0.020 |
-| Wi-Fi alone at -10 dB, 15 MHz off centre (false alarms) | 0.015 | 0.020 | 0.025 |
+| Wi-Fi alone at -10 dB, 15 MHz off centre (false alarms) | 0.015 | 0.020 | 0.020 |
 | carrier alone at -20 dB (false alarms) | 0.010 | 0.000 | 0.000 |
 | Bluetooth alone at -15 dB | 0.010 | 0.985 | 0.985 |
 | Bluetooth alone at 10 dB | 0.995 | 0.995 | 0.995 |
@@ -126,11 +127,20 @@ How far to trust these numbers:
   weak burst under 0.8 ms has to raise its sub-band further before the
   mask takes it out.
 * A Wi-Fi channel that the edge of the capture cuts down to about
-  1.3 MHz or less passes as a hopping link, because so little of it is
-  left for the mask to see and it is within the width limit. With 1.1 MHz
-  of a 0 dB channel inside, 50 of 60 captures were a false alarm
-  (`NOTES.md` 2026-12-28). Tuned to 2441 MHz, no channel of the 2.4 GHz
-  plan is cut that way; tuned to 2440 MHz, channel 10 is.
+  1.3 MHz or less is too narrow for the mask and within the width limit,
+  so only the bank's band edge check stops it. With 1.3 MHz inside and no
+  link, the bank's false alarm rate is 0.045 or less from -20 to 10 dB,
+  where it was 0.65 to 0.78 from -5 dB up before the check. The fixed tile
+  has no such check and reaches 0.695. The bank looks only at its
+  strongest tile, so a weak link beside a strip is lost with it: at -20 dB
+  beside a 0 dB strip it is found in 0.200 of captures, and in all of them
+  from -15 dB. Tuned to 2441 MHz, no channel of the 2.4 GHz plan is cut
+  that way; tuned to 2440 MHz, channel 10 is.
+* The band edge check also turns down a real packet too close to the edge.
+  In a trial a link lost nothing up to 9.5 MHz off centre and about half
+  the captures at 9.7 MHz (`NOTES.md` 2026-12-30). The capture's passband is flat
+  right up to the edge here, where a receiver's filter would roll off, and
+  a strip that fades before the edge would be harder to catch.
 * The masked threshold equals the plain tile's (4.27 dB) because the mask
   flagged no cell in 500 noise-only test captures.
 
@@ -315,7 +325,7 @@ and 40 deg (`NOTES.md` 2026-12-28).
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 171 tests, about 30 s
+pytest                                    # 177 tests, about 30 s
 python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
 python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py --jobs 4  # fixed tile against the bank, about 7 min on 4 cores
@@ -335,6 +345,8 @@ python experiments/bearing_error.py --plot figures/bearing_error_vs_snr.png
 ```
 
 The second experiment line gives the off-centre rows, in about 15 min.
+With `--wifi-fc-mhz 17 --wifi-db 0` it gives the cut channel's, in about
+12 min.
 
 ## Layout
 
@@ -343,7 +355,7 @@ src/rfdrone/links.py     hopping control link, OFDM burst and Bluetooth generato
 src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram and complex STFT
 src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length,
-                         quiet level and side check
+                         quiet level, side and band edge checks
 src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter
 src/rfdrone/classify.py  link or Bluetooth from those three
 src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells, the

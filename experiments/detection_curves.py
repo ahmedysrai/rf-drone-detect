@@ -19,8 +19,9 @@ stays on and no link, so every detection there is a false alarm too. The very la
 has Bluetooth basic rate traffic and no link: a hopping emitter that is not a drone, which
 these detectors are expected to find and a classifier will have to turn down. "bank" is the
 bank of tile sizes with the mask, a check of the tile that won against the bins either
-side of it, the width gate on that tile and the quiet test in place of the length limit
-(detect.bank_detect), which needs neither the packet shape nor its length in advance.
+side of it, the width gate on that tile, the quiet test in place of the length limit and a
+check that the emitter does not run on to the band edge (detect.bank_detect). It needs
+neither the packet shape nor its length in advance.
 
     python experiments/detection_curves.py
     python experiments/detection_curves.py --plot figures/detection_vs_snr.png
@@ -70,7 +71,8 @@ WIFI = {**WIFI_20MHZ, "fc_hz": 0.0, "burst_s": 2e-3, "gap_s": 5e-3}
 # (1.25 MHz) is the widest a strong Bluetooth packet came out in a trial run on seed 1; a
 # control packet gave 12 or fewer. Wi-Fi inside the band is the mask's job. The limit is for
 # a Wi-Fi channel the band edge cuts to a strip, and a strip under about 1.3 MHz gets past
-# it (NOTES.md, 2026-12-28). The tables below use seed 0.
+# it (NOTES.md, 2026-12-28). The bank turns that down by its band edge check; "narrow",
+# "masked" and "short" do not have it. The tables below use seed 0.
 MAX_BINS = 16
 # "short" adds a limit on burst length (12.8 us frames). A packet is 39 frames. 80 frames
 # sits above every link value in a trial run on seed 1 (79 at most, link at -20 dB with

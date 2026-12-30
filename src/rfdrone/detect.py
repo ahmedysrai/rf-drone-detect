@@ -279,21 +279,26 @@ def bank_thresholds(noise_stats, p_fa):
 
 
 def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, stats=None,
-                span=16):
-    """Tile bank detector with the Wi-Fi mask, the width gate and the quiet test.
+                span=16, edge_max=0.2):
+    """Tile bank detector with the Wi-Fi mask and side, width, quiet and band edge checks.
 
     Returns the winning (n_frames, n_bins) tile, or None if nothing was detected. The
     capture is detected when some tile is over its threshold (bank_thresholds, from
     masked noise captures), the tile with the largest margin stays over it against the
     bins either side (side_tile_db), occupies max_bins bins or fewer within span bins of
-    it (occupied_bins with the mask and the local floor), and its bins go quiet somewhere
-    else in the capture (quiet_level at or under quiet_max). stats, if given, is
+    it (occupied_bins with the mask and the local floor), its bins go quiet somewhere
+    else in the capture (quiet_level at or under quiet_max), and it does not run on to the
+    band edge (edge_level at or under edge_max). stats, if given, is
     tile_bank_statistic(iq, tiles, nfft, mask_wideband=True), to save working it out
     again.
 
     span is 16 bins (1.25 MHz) each side, the reach of side_tile_db's ring and guard.
     Over the whole band, unmasked Wi-Fi bins far from a strong packet were counted with it
     (NOTES.md, 2026-12-07).
+
+    edge_max sits between links and Bluetooth up to 9.5 MHz off centre, 0.17 at most but for
+    Bluetooth at -15 dB (0.26), and strips of a Wi-Fi channel, 0.24 or more in 95 % of
+    captures (seed 1 trial, NOTES.md, 2026-12-30).
     """
     if stats is None:
         stats = tile_bank_statistic(iq, tiles, nfft, mask_wideband=True)
@@ -308,6 +313,8 @@ def bank_detect(iq, thresholds, max_bins, quiet_max, tiles=TILE_BANK, nfft=256, 
                      span=span) > max_bins:
         return None
     if quiet_level(iq, *win, nfft=nfft, mask_wideband=True) > quiet_max:
+        return None
+    if edge_level(iq, *win, nfft=nfft, mask_wideband=True) > edge_max:
         return None
     return win
 
@@ -464,6 +471,33 @@ def quiet_level(iq, n_frames, n_bins, guard=None, nfft=256, mask_wideband=False)
     if not lows:
         raise ValueError(f"no stretch of {n} frames outside the tile and its guard")
     return float(min(lows) / excess[f0:f0 + n_frames].mean())
+
+
+def edge_level(iq, n_frames, n_bins, block=4, nfft=256, mask_wideband=False):
+    """Lowest level between the strongest tile and a band edge, over the level in the tile.
+
+    The spectrogram is averaged over the tile's frames, then over every block adjacent bins
+    from the tile out to one band edge. The lowest of these means over the floor is divided
+    by the tile's own excess, and the larger of the two sides is returned. A Wi-Fi channel
+    that the edge cuts fills every bin up to it, so one side stays near the tile's level. A
+    packet with its whole channel inside the capture has noise or its own skirts somewhere
+    on both sides, which gives about 0.
+
+    A tile that ends less than block bins from an edge gives 1. A packet centred less than
+    about 0.4 MHz from the edge (at 78 kHz a bin) reads like a strip, since half a block or
+    more is then its own.
+
+    mask_wideband picks the tile and the floor as in occupied_bins. The levels themselves
+    come from the spectrogram before masking, as the mask often takes part of a strong strip
+    and would leave a gap between the tile and the edge.
+    """
+    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
+    f0, b0 = _peak_tile(P, n_frames, n_bins)
+    floor = med / np.log(2)
+    s = spectrogram(iq[f0 * nfft:(f0 + n_frames) * nfft], nfft).mean(axis=0) - floor
+    lows = [_moving_min_mean(x, block) for x in (s[:b0 + n_bins], s[b0:])]
+    tile = s[b0:b0 + n_bins].mean()
+    return float(max(1.0 if v is None else v / tile for v in lows))
 
 
 def _moving_min_mean(x, n):

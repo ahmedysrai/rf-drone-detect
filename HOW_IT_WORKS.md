@@ -76,7 +76,7 @@ the mask then often flagged nothing. Flagged cells are divided by the level of
 the cells around them rather than blanked: blanking also removed packets
 that stood 4 dB over the Wi-Fi they were sent under.
 
-**Three checks on the winning tile.** Each was added for a false alarm
+**Four checks on the winning tile.** Each was added for a false alarm
 or a miss that the tables showed:
 
 * Side: if the bins on either side of the tile are clearly above the
@@ -89,6 +89,13 @@ or a miss that the tables showed:
   the capture, with a strip at the edge too narrow for the mask.
 * Quiet: the tile's bins must fall back to the noise somewhere else in
   the capture. A hopping link leaves its channel and a carrier does not.
+* Band edge: from the tile out to each edge of the capture, the lowest
+  mean of 4 neighbouring bins must fall to 0.2 of the tile's level or
+  less, over the noise. A Wi-Fi channel cut by the edge fills every bin up
+  to it. A packet whose whole channel is inside leaves a gap. This gets
+  the strips of 1.3 MHz or less that the width check lets through. It
+  reads the spectrogram from before the mask, because the mask often takes
+  the part of a strong strip nearest the edge and leaves a gap of its own.
 
 ## Link or Bluetooth
 
@@ -268,10 +275,14 @@ seeds and are written up in `NOTES.md` under their dates.
 
 ## Limits and what would come next
 
-* A Wi-Fi channel with about 1.3 MHz or less inside the capture passes
-  for a hopping link. A narrower width limit only makes that strip
-  narrower, and loses Bluetooth. Turning down an emitter that touches the
-  band edge is the next thing to try.
+* The detector gives one answer per capture, for its strongest tile. When
+  that tile is a strip of Wi-Fi at the band edge, the capture is turned
+  down, and a weaker link in it goes with it: 0.200 found at -20 dB beside
+  a 0 dB strip 1.3 MHz wide. Going on to the next strongest tile is not
+  done.
+* The simulated passband is flat up to the edge. A receiver's filter rolls
+  off there, and a strip that fades out before the edge would look more
+  like a packet to the band edge check.
 * On a single antenna the classifier gives one answer per capture, for the
   strongest tile. `label_emitters` needs the array.
 * The nulls assume an ideal array. Phase errors between the channels would

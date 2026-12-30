@@ -10,6 +10,7 @@ from rfdrone.detect import (
     bank_detect,
     bank_thresholds,
     burst_frames,
+    edge_level,
     energy_statistic,
     local_level,
     occupied_bins,
@@ -472,10 +473,45 @@ def test_bank_detect_rejects_wifi(rng, bank_thr_400):
 def test_width_limit_rejects_the_edge_of_a_wifi_channel(rng, bank_thr_400):
     # 1.5 MHz of the channel inside the capture, too little of it for the mask to flag
     xs = [_wifi_in_noise(rng, 256 * 100, 256 * 400, 1.0, fc_hz=16.8e6) for _ in range(12)]
-    passed = {m: sum(bank_detect(x, bank_thr_400, max_bins=m, quiet_max=0.0) is not None
-                     for x in xs) for m in (16, 40)}
+    passed = {m: sum(bank_detect(x, bank_thr_400, max_bins=m, quiet_max=0.0, edge_max=np.inf)
+                     is not None for x in xs) for m in (16, 40)}
     assert passed[40] >= 6
     assert passed[16] <= passed[40] / 2
+
+
+def test_edge_level_of_a_tone_is_near_zero_up_to_half_a_megahertz_from_the_edge(rng):
+    for f_hz in (-9.5e6, 1.3e6, 9.5e6):
+        x = _tone_bursts(200, [(50, 39)], f_hz) + complex_noise(256 * 200, 1.0, rng)
+        assert abs(edge_level(x, 39, 2)) < 0.05
+
+
+@pytest.mark.parametrize("fc_hz", [-17e6, 17e6])
+def test_edge_level_of_a_cut_wifi_channel_is_high(rng, fc_hz):
+    # 1.3 MHz of the channel inside, 16 bins, whichever edge cuts it
+    for _ in range(5):
+        x = _wifi_in_noise(rng, 256 * 100, 256 * 400, 10.0, fc_hz)
+        assert edge_level(x, 39, 2) > 0.2
+
+
+def test_edge_level_is_one_for_a_tile_against_the_edge(rng):
+    x = _tone_bursts(200, [(50, 39)], 9.95e6) + complex_noise(256 * 200, 1.0, rng)
+    assert edge_level(x, 39, 1) == 1.0
+
+
+def test_edge_level_sees_the_gap_before_a_strip_at_the_edge(rng):
+    # a tone 8.7 MHz from the edge, on in the same frames as a strip about 7 dB weaker per bin
+    x = _wifi_in_noise(rng, 0, 256 * 200, 1.0, 17e6) \
+        + np.sqrt(0.05) * _tone_bursts(200, [(50, 39)], 1.3e6)
+    assert edge_level(x, 39, 2) < 0.05
+
+
+def test_bank_detect_rejects_a_strip_of_wifi_at_the_band_edge(rng, bank_thr_400):
+    # 1.1 MHz of the channel inside, within the width limit
+    xs = [_wifi_in_noise(rng, 256 * 100, 256 * 781, 1.0, fc_hz=17.2e6) for _ in range(12)]
+    passed = {e: sum(bank_detect(x, bank_thr_400, max_bins=16, quiet_max=0.0, edge_max=e)
+                     is not None for x in xs) for e in (0.2, np.inf)}
+    assert passed[np.inf] >= 10
+    assert passed[0.2] <= 1
 
 
 def test_hann_var_factor_matches_noise_side_bins(rng):

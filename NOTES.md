@@ -2000,3 +2000,57 @@ So the missing label was the width limit and nothing else. What is left at 10
 deg and -15 dB is the bearings, as before.
 
 `tile_bank.py` gives the same numbers as listed on 12-03 and 12-04.
+
+## 2026-12-30
+
+The strip of Wi-Fi at the band edge is turned down now. `edge_level` takes
+the tile's frames and looks for a gap between the tile and each edge: the
+lowest mean of 4 adjacent bins, over the tile's level. A cut channel fills
+every bin up to the edge.
+
+Trial on seed 1, 60 captures a row, thresholds from 1000 noise captures,
+Wi-Fi alone at -5, 0 and 10 dB with the channel 16.8 to 17.5 MHz off. Of
+what the bank passed, the 5th percentile of the level was 0.24 or more in
+every row. Links and Bluetooth with channels up to 9 MHz gave 0.13 at most.
+Blocks of 2 bins read down to the noise on some strips, probably in a dip
+between two subcarriers, which are 4 bins apart. Blocks of 8 give 1 to some
+Bluetooth packets at 9.5 MHz. I took 4 bins and a cut of 0.2.
+
+The levels cannot come from the masked spectrogram, which the other checks
+use. At 10 dB the mask takes part of the strip and leaves a gap. Share of
+Wi-Fi captures still passed at 10 dB, levels from the masked and from the
+plain spectrogram: 0.55 and 0 at 17 MHz, 0.72 and 0 at 16.8 MHz. So the
+tile comes from the masked one and the levels from the plain one.
+
+How close to the edge a real packet may sit, 100 captures a row, share the
+check keeps of what the bank found:
+
+    channel at         9.4     9.5     9.6     9.7 MHz
+    link, -20 dB       1.00    1.00    0.96    0.39
+    link, 0 dB         1.00    1.00    1.00    0.53
+    Bluetooth, -15 dB          0.95
+    Bluetooth, 0 dB            1.00
+
+`detection_curves.py --jobs 4 --wifi-fc-mhz 17 --wifi-db 0`, seed 0, 1.3 MHz
+of the channel inside, 12 min. Bank column without the check and with it:
+
+    snr_db   Wi-Fi alone       link + 0 dB Wi-Fi
+     -20     0.005  0.005      0.820  0.200
+     -15     0.010  0.010      1.000  1.000
+     -10     0.055  0.025      1.000  1.000
+      -5     0.650  0.045      1.000  1.000
+       0     0.710  0.000      1.000  1.000
+      10     0.780  0.000      1.000  1.000
+
+The drop from 0.820 to 0.200 costs no links. In the trial with that mix, 81
+of 100 captures were detected without the check, and in 63 of them the
+winning tile was the Wi-Fi strip. All but one of the 63 are turned down now,
+and the 18 on the link stay. Finding the link there would take a second
+look, at the next strongest tile once the strip is out of the way. On an
+array the beams separate the two if they are far enough apart; not measured.
+
+The README's two detection commands again at seed 0. Centred, every rate it
+quotes repeats and the figure is the same file. 15 MHz off, Wi-Fi alone at
+-10 dB goes from 0.025 to 0.020 for the bank, and the other quoted rates
+repeat. 5 and 10 MHz off were not run in full. In the trial mix (seed 1,
+link at -20 and -15 dB, 0 dB Wi-Fi) the check turned down no link at either.
