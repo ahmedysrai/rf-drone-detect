@@ -2046,11 +2046,28 @@ The drop from 0.820 to 0.200 costs no links. In the trial with that mix, 81
 of 100 captures were detected without the check, and in 63 of them the
 winning tile was the Wi-Fi strip. All but one of the 63 are turned down now,
 and the 18 on the link stay. Finding the link there would take a second
-look, at the next strongest tile once the strip is out of the way. On an
-array the beams separate the two if they are far enough apart; not measured.
+look, at the next strongest tile once the strip is out of the way.
 
 The README's two detection commands again at seed 0. Centred, every rate it
 quotes repeats and the figure is the same file. 15 MHz off, Wi-Fi alone at
 -10 dB goes from 0.025 to 0.020 for the bank, and the other quoted rates
 repeat. 5 and 10 MHz off were not run in full. In the trial mix (seed 1,
 link at -20 and -15 dB, 0 dB Wi-Fi) the check turned down no link at either.
+
+`labelled_bearings.py` and `classify_links.py` repeat every row of 12-28.
+
+An array gets the link back when the two are far enough apart. Trial on seed 1, the link and the 0 dB
+strip (17 MHz off) at different bearings, four elements, 100 captures a row.
+Share with the link's bearing within 2 deg and labelled link, share with any
+label on the strip, and detections by one element alone:
+
+    link      apart     link right   strip labelled   one element
+    -20 dB    10 deg    0.08         0.23             0.10
+    -20 dB    20 deg    0.64         0.00             0.18
+    -20 dB    40 deg    0.96         0.00             0.16
+    -15 dB    10 deg    0.90         0.04             1.00
+    -15 dB    20 deg    1.00         0.00             1.00
+    -15 dB    40 deg    1.00         0.01             1.00
+
+At 10 deg and -20 dB the strip still picks up a label in 0.23. I have not
+looked into why.
