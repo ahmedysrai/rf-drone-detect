@@ -16,7 +16,7 @@ capture, 200 000 complex samples (10 ms at 20 MHz)
   -> spectrogram, 781 frames x 256 bins             spectro.spectrogram
   -> scale down cells that a wideband burst raised  detect.wideband_cells
   -> strongest tile of 15 sizes, over threshold?    detect.bank_detect
-     then side, width and quiet checks
+     then side, width, quiet and band edge checks
   -> link or Bluetooth                              classify.classify_emitter
 
 the same capture on every array element
@@ -303,6 +303,11 @@ seeds and are written up in `NOTES.md` under their dates.
   and the single bearing that comes back has nothing to mark it as a mix.
 * A link as wide as Bluetooth, on its slot grid and with packets that fit
   its slots would be called Bluetooth.
+* Two Bluetooth networks in one capture run on separate slot clocks and
+  are often called a link: in 0.59 to 0.90 of captures in a trial with the
+  clocks 200 to 312 us apart. Bluetooth Low Energy, which has no 625 us
+  slots, is not simulated at all. In a place with several Bluetooth
+  devices, a "link" label needs a second look.
 * A 10 ms capture holds five dwells and about four Bluetooth packets. The
   slot measurements rest on that few starts, so longer captures should
   help the classifier more than another feature would.

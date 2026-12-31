@@ -2146,3 +2146,25 @@ What levelling costs: with Wi-Fi and no filter, false alarms go from 1 to
 false alarm rate was 0.057 (300 blocks of noise). The bins at 7.9 MHz, on
 the slope, come out 0.4 dB high there, and in a run with shorter files
 about a third of the false alarms sat near them. Neither is fixed.
+
+The classifier has only ever seen one Bluetooth network at a time. Trial on
+seed 1: two of them added up, each 10 dB over the noise, the second one's
+slots shifted, 100 captures a row through `scan_block`:
+
+    slots used   shift     link   bluetooth   nothing
+    60 %         one only  0.01     0.89       0.10
+    60 %         0 us      0.01     0.99       0.00
+    60 %         100 us    0.06     0.93       0.01
+    60 %         200 us    0.59     0.38       0.03
+    60 %         312 us    0.78     0.21       0.01
+    100 %        one only  0.00     1.00       0.00
+    100 %        0 us      0.00     0.98       0.02
+    100 %        100 us    0.06     0.92       0.02
+    100 %        200 us    0.77     0.22       0.01
+    100 %        312 us    0.90     0.08       0.02
+
+Both slot measurements take every burst in the capture to be on one clock.
+Two clocks half a slot apart cancel in the slot lock. An idea to try: look
+for the second grid in the starts that miss the first. Bluetooth Low Energy
+(40 channels 2 MHz apart, bluetooth.com, "Bluetooth Technology Overview")
+has no generator here yet.

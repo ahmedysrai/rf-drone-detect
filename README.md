@@ -2,8 +2,8 @@
 
 Finds the control link of a small drone in a 20 MHz wide SDR capture, with
 a Wi-Fi channel on the air in the same band, and tells it apart from
-Bluetooth, the other hopping emitter in the 2.4 GHz band. With a small
-antenna array it also estimates the bearing, for more than one emitter at
+classic Bluetooth, which hops in the same band. With a small antenna
+array it also estimates the bearing, for more than one emitter at
 a time, and says which bearing is the drone link.
 
 Every capture comes from the simulator in `src/rfdrone`: a frequency
@@ -185,6 +185,15 @@ packets into pieces short enough for a Bluetooth packet. How a burst's
 length is measured was then reworked twice with that row in view, so it
 no longer counts as held out (`NOTES.md` 2026-12-14 to 2026-12-17).
 
+Two Bluetooth networks at once are often called a link. Each keeps its own
+slot clock, so their starts do not share a grid and the slot lock drops,
+as it does for a link. In a trial with two strong ones in every capture,
+their clocks 200 to 312 us apart, 0.59 to 0.90 of captures came back as
+link, against 0.01 or less with one network (`NOTES.md` 2026-12-31).
+Bluetooth Low Energy hops in the band too, on 40 channels 2 MHz apart and
+without the 625 us slots. It is not simulated, and nothing here is meant
+to tell it from a drone link.
+
 A link as wide as Bluetooth whose packets and gaps happen to fit a
 Bluetooth packet type, 0.3 ms every slot for instance, would still be
 called Bluetooth. The other misreads are at -15 dB, where only one
@@ -328,15 +337,15 @@ and 40 deg (`NOTES.md` 2026-12-28).
 python -m rfdrone.scan capture.cs8 --fc-mhz 2441
 ```
 
-This runs the tile bank and the classifier over a capture file, one 10 ms
-block at a time, and prints a line for each block with a hopping emitter
-in it: the time, the frequency, and link or Bluetooth. The file has to be
-20 MS/s interleaved I and Q, as float32 (`.cf32`), int16 (`.cs16`) or int8
-(`.cs8`, what `hackrf_transfer` writes). It gives one answer per block, for
-the strongest emitter, and noise alone sets off about 1 block in 100, so
-a link shows as lines block after block and a single line means
-little. Blocks with samples missing are not searched, and the last line
-says how many there were.
+After the install below, this runs the tile bank and the classifier over a
+capture file, one 10 ms block at a time, and prints a line for each block
+with a hopping emitter in it: the time, the frequency, and link or
+Bluetooth. The file has to be 20 MS/s interleaved I and Q, as float32
+(`.cf32`), int16 (`.cs16`) or int8 (`.cs8`, what `hackrf_transfer`
+writes). It gives one answer per block, for the strongest emitter, and
+noise alone sets off about 1 block in 100, so a link shows as lines block
+after block and a single line means little. Blocks with samples missing
+are not searched, and the last line says how many there were.
 
 A receiver's filter rolls off inside the 20 MHz, and the detector was
 built on level noise: behind such a filter the Wi-Fi mask takes the slope
