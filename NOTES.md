@@ -2096,3 +2096,53 @@ Strong signals clipping were not tried.
 
 One second of 8 bit file, half noise and half link at -15 dB: 50 lines in
 the 50 blocks with the link, none in the others, in 8 s on one core.
+
+## 2026-12-31
+
+Every table so far has level noise across the 20 MHz, and a receiver's
+filter does not leave it level. `hackrf_transfer` even sets it to 0.75 of
+the sample rate or less unless told otherwise (its help text for `-b`), so
+15 MHz of a 20 MS/s file. `experiments/receiver_filter.py`, seed 0, 200
+blocks a row, Butterworth power response 3 dB down at 7.5 MHz. With a link,
+the share labelled link; without, the share with any detection:
+
+    order  link_db  wifi_db   as is  levelled
+     none        -        -   0.010     0.010
+     none      -20        -   0.905     0.890
+     none        0        -   1.000     1.000
+     none        -        0   0.005     0.045
+     none      -15        0   0.940     0.935
+        3        -        -   0.000     0.015
+        3      -20        -   0.200     0.955
+        3        0        -   1.000     1.000
+        3        -        0   0.010     0.015
+        3      -15        0   0.505     0.970
+        8        -        -   0.000     0.015
+        8      -20        -   0.090     0.930
+        8        0        -   0.590     1.000
+        8        -        0   0.025     0.015
+        8      -15        0   0.505     0.935
+       20        -        -   0.000     0.000
+       20      -20        -   0.135     0.945
+       20        0        -   0.410     1.000
+       20        -        0   0.005     0.025
+       20      -15        0   0.580     0.910
+
+So the scan command as it stood on 12-30 would have missed most weak links
+in a file from such a receiver, and even a 0 dB link in about half the
+blocks behind the steeper filters. The mask is what breaks. Its rises were
+set on level noise, and in a sub-band on the filter's slope the lower
+quartile falls on the few lowest bins, which spread far more.
+
+The command now measures the noise per bin over the file and filters it
+level. The first version filtered each block by itself with an FFT, which
+wraps the end of a block onto its start. The jump there is a click, and
+the filter raises the stopband part of it by as much as it raises the
+noise, so blocks now carry 1024 samples of their neighbours each side. In
+the trials this made little difference to the false alarms.
+
+What levelling costs: with Wi-Fi and no filter, false alarms go from 1 to
+9 in 200. In a trial with a filter that falls 40 dB in about 1.5 MHz the
+false alarm rate was 0.057 (300 blocks of noise). The bins at 7.9 MHz, on
+the slope, come out 0.4 dB high there, and in a run with shorter files
+about a third of the false alarms sat near them. Neither is fixed.

@@ -6,6 +6,7 @@ from rfdrone.classify import BLUETOOTH, LINK
 from rfdrone.detect import tile_bank_statistic
 from rfdrone.links import BT_BR, BT_CHANNELS_HZ, bluetooth_br, fhss_control
 from rfdrone.noise import complex_noise
+from rfdrone.spectro import spectrogram
 
 N = scan.BLOCK
 
@@ -46,6 +47,53 @@ def test_scan_block_gives_none_for_a_dropout(rng):
     assert scan.scan_block(iq) is not None
     iq[N // 2 + 1000:] = 0
     assert scan.scan_block(iq) is None
+
+
+def _roll_off(iq, order=3, cutoff_hz=7.5e6):
+    f = np.fft.fftfreq(len(iq), 1 / scan.FS_HZ)
+    return np.fft.ifft(np.fft.fft(iq) / np.sqrt(1 + (f / cutoff_hz) ** (2 * order)))
+
+
+def test_flatten_levels_noise_behind_a_receiver_filter(rng):
+    noise = [_roll_off(complex_noise(N + 2 * scan.MARGIN, 1.0, rng)) for _ in range(12)]
+    shape = scan.noise_shape(noise[:6])
+    level = np.mean([spectrogram(scan.flatten(x, shape), 256).mean(axis=0) for x in noise[6:]],
+                    axis=0)
+    # the filter takes 8 dB off at the band edge
+    assert np.ptp(10 * np.log10(level)) < 1.0
+
+
+def test_flatten_keeps_each_sample_in_its_place(rng):
+    x = complex_noise(4 * scan.MARGIN, 1.0, rng)
+    np.testing.assert_allclose(scan.flatten(x, np.full(256, 4.0)),
+                               x[scan.MARGIN:-scan.MARGIN] / 2)
+
+
+def test_noise_shape_leaves_out_a_carrier_and_short_bursts(rng):
+    n = N + 2 * scan.MARGIN
+    x = complex_noise(n, 1.0, rng) + np.exp(2j * np.pi * 0.2 * np.arange(n))
+    # a wideband burst over the middle 8 MHz, on for half the time
+    x[:n // 2] += _roll_off(complex_noise(n // 2, 10.0, rng), order=20, cutoff_hz=4e6)
+    assert np.ptp(10 * np.log10(scan.noise_shape([x]))) < 2.0
+
+
+def test_scan_finds_a_link_behind_a_receiver_filter(tmp_path, capsys, rng):
+    iq = _roll_off(np.concatenate([_link(rng, 0.03)[0] for _ in range(6)]))
+    path = tmp_path / "capture.cs8"
+    _write(path, iq, np.int8, 12)
+    scan.main([str(path)])
+    assert "6 link" in capsys.readouterr().out.splitlines()[-1]
+
+
+def test_scan_says_which_blocks_it_did_not_search(tmp_path, capsys, rng):
+    iq = np.concatenate([_link(rng)[0] for _ in range(3)])
+    iq[N + 5000:N + 9000] = 0
+    path = tmp_path / "capture.cs8"
+    _write(path, iq, np.int8, 12)
+    scan.main([str(path)])
+    total, skipped = capsys.readouterr().out.splitlines()[-2:]
+    assert "2 link" in total
+    assert skipped.startswith("1 of them not searched")
 
 
 def test_stored_thresholds_hold_the_false_alarm_rate(rng):

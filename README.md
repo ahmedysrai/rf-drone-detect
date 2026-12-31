@@ -139,8 +139,9 @@ How far to trust these numbers:
 * The band edge check also turns down a real packet too close to the edge.
   In a trial a link lost nothing up to 9.5 MHz off centre and about half
   the captures at 9.7 MHz (`NOTES.md` 2026-12-30). The capture's passband is flat
-  right up to the edge here, where a receiver's filter would roll off, and
+  right up to the edge in these tables. A receiver's filter rolls off, and
   a strip that fades before the edge would be harder to catch.
+  `rfdrone.scan` levels the noise first (see "Scan a recording").
 * The masked threshold equals the plain tile's (4.27 dB) because the mask
   flagged no cell in 500 noise-only test captures.
 
@@ -334,14 +335,38 @@ in it: the time, the frequency, and link or Bluetooth. The file has to be
 (`.cs8`, what `hackrf_transfer` writes). It gives one answer per block, for
 the strongest emitter, and noise alone sets off about 1 block in 100, so
 a link shows as lines block after block and a single line means
-little. So far it has read files written by the simulator, 8 bit ones
+little. Blocks with samples missing are not searched, and the last line
+says how many there were.
+
+A receiver's filter rolls off inside the 20 MHz, and the detector was
+built on level noise: behind such a filter the Wi-Fi mask takes the slope
+for a wideband burst. So the command reads the file once to measure the
+noise in each bin and divides it out before it looks for a link.
+`experiments/receiver_filter.py` puts recordings through a low-pass
+filter, 3 dB down at 7.5 MHz either side of the centre. Share of 200
+blocks labelled link, seed 0:
+
+| filter | link | Wi-Fi | noise as received | noise levelled |
+|---|---|---|---|---|
+| none | -20 dB | none | 0.905 | 0.890 |
+| 3rd order | -20 dB | none | 0.200 | 0.955 |
+| 8th order | -20 dB | none | 0.090 | 0.930 |
+| 8th order | 0 dB | none | 0.590 | 1.000 |
+| 8th order | -15 dB | 0 dB | 0.505 | 0.935 |
+
+With no link, noise and 0 dB Wi-Fi set off 0.045 of the blocks or fewer
+once levelled, the most with Wi-Fi and no filter, where it was 0.005
+without levelling. A file under about 0.1 s gives a rougher measure of the
+noise, and Wi-Fi that is on for most of the file is measured as noise.
+
+So far it has read files written by the simulator, 8 bit ones
 included; the detection rates above come from the same simulator.
 
 ## Run it
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 184 tests, about 40 s
+pytest                                    # 189 tests, about 45 s
 python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
 python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py --jobs 4  # fixed tile against the bank, about 7 min on 4 cores
@@ -350,6 +375,7 @@ python experiments/classify_links.py      # classifier table, about 17 min
 python experiments/bearing_error.py       # bearing error table, about 10 min
 python experiments/two_emitters.py --jobs 4  # two emitters at once, about 5 min on 4 cores
 python experiments/labelled_bearings.py --jobs 4  # bearings with labels, about 9 min on 4 cores
+python experiments/receiver_filter.py --jobs 4  # links behind a receiver's filter, about 5 min on 4 cores
 ```
 
 To redraw the figures, install the plot extra and add `--plot`:
@@ -384,7 +410,8 @@ experiments/             detection_curves.py prints the detection tables;
                          link_features.py and classify_links.py the classifier's;
                          bearing_error.py the bearing table;
                          two_emitters.py the one with a second emitter;
-                         labelled_bearings.py the one with labels
+                         labelled_bearings.py the one with labels;
+                         receiver_filter.py the one with a filter
 figures/                 detection_vs_snr.png and bearing_error_vs_snr.png, drawn by
                          detection_curves.py and bearing_error.py with --plot
 HOW_IT_WORKS.md          the method step by step, what the simulator assumes, limits

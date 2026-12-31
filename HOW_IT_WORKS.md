@@ -268,6 +268,7 @@ Install with `pip install -e .[dev,plot]` first.
 | bearing table and its figure | `python experiments/bearing_error.py --plot figures/bearing_error_vs_snr.png` | 10 min |
 | two emitters, source count | `python experiments/two_emitters.py --jobs 4` | 5 min |
 | bearings with labels | `python experiments/labelled_bearings.py --jobs 4` | 9 min |
+| links behind a receiver's filter | `python experiments/receiver_filter.py --jobs 4` | 5 min |
 
 The 5 and 10 MHz off-centre runs are the second command with another
 `--wifi-fc-mhz`. The trial runs that set thresholds and cuts used other
@@ -280,13 +281,16 @@ seeds and are written up in `NOTES.md` under their dates.
   down, and a weaker link in it goes with it: 0.200 found at -20 dB beside
   a 0 dB strip 1.3 MHz wide. Going on to the next strongest tile is not
   done.
-* The simulated passband is flat up to the edge. A receiver's filter rolls
-  off there, and a strip that fades out before the edge would look more
-  like a packet to the band edge check.
+* The simulated passband is flat up to the edge everywhere but in
+  `experiments/receiver_filter.py`. Behind a filter, a Wi-Fi strip that
+  fades out before the edge would look more like a packet to the band edge
+  check. That case has not been run.
 * `rfdrone.scan` takes files at 20 MS/s only, since the tile sizes and
   thresholds are set for that rate and 10 ms blocks. It subtracts each
   block's mean, which removes the spike a direct conversion receiver
-  leaves at its centre frequency. Other spurs stay in, and one stronger
+  leaves at its centre frequency, and divides out the noise level of each
+  bin, measured over the whole file, which undoes the receiver's filter.
+  `label_emitters` does neither. Other spurs stay in, and one stronger
   than the link hides it.
 * On a single antenna the classifier gives one answer per capture, for the
   strongest tile. `label_emitters` needs the array.
