@@ -173,7 +173,7 @@ added afterwards, and no cut was changed for them.
 | link at 400 kbaud, 1.25 ms dwell | tuned | 0.99 | 1.00 | 1.00 | 1.00 |
 | 4 held-out link variants | held out | 0.88 to 1.00 | 1.00 | 1.00 | 1.00 |
 | link at 450 kbaud, 2.5 ms dwell, 2 ms packet | see below | 0.95 | 1.00 | 1.00 | 1.00 |
-| Bluetooth, every slot | tuned | 0.88 | 0.99 | 0.97 | 1.00 |
+| Bluetooth, every slot | tuned | 0.89 | 0.99 | 0.97 | 1.00 |
 | Bluetooth, 60 % and 30 % of slots | held out | 0.86, 0.92 | 1.00, 0.97 | 0.99, 1.00 | 0.99, 1.00 |
 
 The 400 and 450 kbaud links are the hard rows: both are as wide as
@@ -204,7 +204,8 @@ row, seed 0 (`experiments/two_networks.py`):
 
 It needs five burst starts, which quieter networks often do not give it in
 10 ms. Four links as wide as Bluetooth, alone in the capture, lose 0.04 or
-less to the check at -15 dB and 0.01 or less above.
+less to the check at -15 dB and 0.01 or less above. The 250 kbaud link
+loses 0.01 at -20 dB, near the detector's floor.
 Bluetooth Low Energy hops in the band too, on 40 channels 2 MHz apart and
 without the 625 us slots. It is not simulated, and nothing here is meant
 to tell it from a drone link.
@@ -375,8 +376,8 @@ blocks labelled link, seed 0:
 
 | filter | link | Wi-Fi | noise as received | noise levelled |
 |---|---|---|---|---|
-| none | -20 dB | none | 0.905 | 0.890 |
-| 3rd order | -20 dB | none | 0.200 | 0.955 |
+| none | -20 dB | none | 0.895 | 0.880 |
+| 3rd order | -20 dB | none | 0.195 | 0.955 |
 | 8th order | -20 dB | none | 0.090 | 0.930 |
 | 8th order | 0 dB | none | 0.590 | 1.000 |
 | 8th order | -15 dB | 0 dB | 0.505 | 0.935 |

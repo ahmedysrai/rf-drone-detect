@@ -2231,3 +2231,15 @@ The 4 ms dwell row is not about the check. That link is wide and starts only two
 or three packets in 10 ms, so the core fraction decides alone and says
 Bluetooth. The classifier table had a 4 ms dwell only at 250 kbaud and a wide
 link only with shorter dwells, so this did not show. Written into the limits.
+
+Reran the older tables that go through the classifier, all at seed 0.
+`labelled_bearings.py`: every quoted figure repeats. `classify_links.py`: one
+Bluetooth capture at -15 dB with every slot used moved from link to
+Bluetooth (11 link, 88 Bluetooth), and the link totals are as they were.
+`receiver_filter.py`: with no filter the -20 dB link is
+labelled link in 0.895 of blocks as received and 0.880 levelled, where it was
+0.905 and 0.890, and behind the 3rd order filter as received 0.195, where it
+was 0.200. Nothing else moved. So the check costs the plain link 2 blocks in
+200 that close to the floor. I have not looked at those blocks; the likely
+way is a core fraction pulled under 0.85 by noise, with noise starts that
+happen to pair up.

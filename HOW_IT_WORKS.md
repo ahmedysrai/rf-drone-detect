@@ -256,7 +256,7 @@ captures sent per emitter and SNR, counting those the bank detected:
 |---|---|---|---|---|
 | 8 tuned links | -15 dB | 800 | 781 | 19 |
 | 5 held-out links | -15 dB | 500 | 475 | 25 |
-| 3 Bluetooth loads | -15 dB | 258 | 30 | 228 |
+| 3 Bluetooth loads | -15 dB | 258 | 29 | 229 |
 | 8 tuned links | -10 dB | 800 | 796 | 4 |
 | 5 held-out links | -10 dB | 500 | 500 | 0 |
 | 3 Bluetooth loads | -10 dB | 261 | 3 | 258 |
