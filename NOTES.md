@@ -2168,3 +2168,66 @@ Two clocks half a slot apart cancel in the slot lock. An idea to try: look
 for the second grid in the starts that miss the first. Bluetooth Low Energy
 (40 channels 2 MHz apart, bluetooth.com, "Bluetooth Technology Overview")
 has no generator here yet.
+
+## 2027-01-01
+
+Took up the idea from yesterday: look for a second slot grid. Trial first, on
+seed 1, 100 captures a row, the starts and burst lengths stored so that
+rules could be compared on the same captures. The starts are sorted by phase
+on the slot and split into two runs round the circle, two starts or more in
+each, for the largest sum of the two vector lengths over n. Share called a
+link at 0 dB, every slot used, clocks 312 us apart:
+
+    no check              0.93
+    lock 0.90, 4 starts   0.13
+    lock 0.95, 4 starts   0.20
+    lock 0.95, 5 starts   0.24
+    lock 0.97, 5 starts   0.32
+    lock 0.95, 6 starts   0.31
+
+Four starts are too few. A 500 kbaud link with a 2.2 ms dwell gives four, and
+they pair up at 0.95 in most captures: it fell from 1.00 to 0.14. With five
+required it stays at 1.00. At 0.90 the wide links lose up to 4 points at
+-15 dB, at 0.95 up to 3. Took 0.95 and 5.
+
+That still gave away one link completely. A dwell of 1.5625 ms is 2.5 slots, so
+every other hop falls on the same grid and the two grids are half a slot apart,
+exactly what two networks look like: 1.00 down to 0.02 at 0 dB. What differs
+is the spacing. The link's gaps are all one period, or a whole number of them
+where a start was missed. Two networks half a slot apart also keep to
+multiples, but of half a slot, so the shortest gap has to be 1.25 slots or
+more for the rule to count. With a tolerance of 3 frames the link came back to
+0.48 to 0.74, with 6 to 0.93 to 0.99, with 8 to 1.00, and the two
+networks did not move by more than 0.01 even at 12. Took 8.
+
+`experiments/two_networks.py`, seed 0, which the cuts were not picked on. Share
+of the detected captures called a link, without the check and with it:
+
+    on the air                            -15 dB       -10 dB         0 dB        10 dB
+    one network, every slot            0.16 0.16    0.01 0.01    0.00 0.00    0.00 0.00
+    one network, 60 % of slots         0.16 0.16    0.01 0.01    0.01 0.01    0.00 0.00
+    two, every slot, 0 us apart        0.20 0.18    0.02 0.02    0.01 0.01    0.01 0.01
+    two, every slot, 100 us apart      0.24 0.20    0.08 0.08    0.04 0.04    0.06 0.06
+    two, every slot, 200 us apart      0.84 0.53    0.82 0.22    0.80 0.11    0.83 0.10
+    two, every slot, 312 us apart      0.96 0.59    0.88 0.23    0.91 0.24    0.93 0.19
+    two, 60 %, 0 us apart              0.17 0.16    0.01 0.01    0.04 0.04    0.00 0.00
+    two, 60 %, 100 us apart            0.30 0.27    0.06 0.06    0.09 0.09    0.04 0.04
+    two, 60 %, 200 us apart            0.67 0.52    0.62 0.32    0.64 0.36    0.55 0.29
+    two, 60 %, 312 us apart            0.81 0.69    0.80 0.52    0.72 0.35    0.83 0.47
+    500 kbaud, 2 ms dwell              1.00 1.00    1.00 1.00    1.00 1.00    1.00 1.00
+    400 kbaud, 1.25 ms dwell           1.00 1.00    1.00 1.00    1.00 1.00    1.00 1.00
+    500 kbaud, 1.5625 ms dwell         1.00 0.96    1.00 0.99    1.00 1.00    1.00 1.00
+    500 kbaud, 1 ms dwell              1.00 1.00    1.00 1.00    1.00 1.00    1.00 1.00
+    500 kbaud, 4 ms dwell              0.34 0.34    0.18 0.18    0.17 0.17    0.14 0.14
+    500 kbaud, 2 ms + Bluetooth        0.99 0.99    0.99 0.99    0.99 0.99    0.99 0.99
+    250 kbaud, 2 ms + Bluetooth        1.00 1.00    1.00 1.00    1.00 1.00    1.00 1.00
+
+Two networks on one clock (0 us) do not need the check: 0.04 or less from
+-10 dB up either way. The 60 % rows gain least, as those captures often hold
+fewer than five starts. The check never fires with a 500 kbaud link and a
+network in the same capture, at equal power.
+
+The 4 ms dwell row is not about the check. That link is wide and starts only two
+or three packets in 10 ms, so the core fraction decides alone and says
+Bluetooth. The classifier table had a 4 ms dwell only at 250 kbaud and a wide
+link only with shorter dwells, so this did not show. Written into the limits.

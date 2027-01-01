@@ -115,9 +115,23 @@ measurements on the winning tile tell it from a control link:
   longer than 366 us has to take three or five slots.
 
 The answer is Bluetooth only when the first two agree and the third does
-not object. The rule is three fixed cuts, read off tables of the features
-on links with different symbol rates, dwells and packet lengths, and
-tested on variants that had no part in setting them.
+not object, with one exception. Two Bluetooth networks run on separate
+slot clocks, and both slot measurements take every burst to be on one. So
+when a wide emitter fails them, its starts are sorted by phase and split
+into two runs $A$ and $B$ round the circle, the split that makes
+
+$$\frac{1}{n}\left(\left|\sum_{i \in A} e^{2\pi j t_i / T}\right| +
+\left|\sum_{i \in B} e^{2\pi j t_i / T}\right|\right)$$
+
+largest. At 0.95 or more, over five starts or more, and with the misfit
+inside each run under its cut, it is two networks. One thing can still pass
+for that: a link that hops every 2.5 slots, whose starts fall on two grids
+half a slot apart. Its hops are evenly spaced and the packets of two
+networks are not, so evenly spaced starts stay a link.
+
+The cuts are fixed, read off tables of the features on links with
+different symbol rates, dwells and packet lengths, and tested on variants
+that had no part in setting them.
 
 ## Bearing
 
@@ -265,6 +279,7 @@ Install with `pip install -e .[dev,plot]` first.
 | other packet lengths | `python experiments/tile_bank.py --jobs 4` | 7 min |
 | spread of core fraction and slot lock | `python experiments/link_features.py` | 13 min |
 | link or Bluetooth | `python experiments/classify_links.py` | 17 min |
+| two Bluetooth networks | `python experiments/two_networks.py --jobs 4` | 5 min |
 | bearing table and its figure | `python experiments/bearing_error.py --plot figures/bearing_error_vs_snr.png` | 10 min |
 | two emitters, source count | `python experiments/two_emitters.py --jobs 4` | 5 min |
 | bearings with labels | `python experiments/labelled_bearings.py --jobs 4` | 9 min |
@@ -303,11 +318,18 @@ seeds and are written up in `NOTES.md` under their dates.
   and the single bearing that comes back has nothing to mark it as a mix.
 * A link as wide as Bluetooth, on its slot grid and with packets that fit
   its slots would be called Bluetooth.
-* Two Bluetooth networks in one capture run on separate slot clocks and
-  are often called a link: in 0.59 to 0.90 of captures in a trial with the
-  clocks 200 to 312 us apart. Bluetooth Low Energy, which has no 625 us
-  slots, is not simulated at all. In a place with several Bluetooth
+* Two Bluetooth networks with clocks 200 to 312 us apart are still called
+  a link in 0.10 to 0.24 of captures from -10 dB up when they use every
+  slot, and in 0.29 to 0.52 at 60 % of slots, where there are often fewer
+  than the five starts the check needs. At -15 dB it is 0.52 to 0.69.
+  Three networks have not been tried. Bluetooth Low Energy, which has no
+  625 us slots, is not simulated at all. In a place with several Bluetooth
   devices, a "link" label needs a second look.
+* A link as wide as Bluetooth that hops every 4 ms starts two or three
+  packets in a capture, and is called Bluetooth in 0.66 to 0.86 of them.
+* The simulated link hops to an exact period, and the check for even
+  spacing allows 8 frames (0.1 ms). A 2.5 slot dwell with more jitter than
+  that could pass for two networks. Jitter has not been tried.
 * A 10 ms capture holds five dwells and about four Bluetooth packets. The
   slot measurements rest on that few starts, so longer captures should
   help the classifier more than another feature would.

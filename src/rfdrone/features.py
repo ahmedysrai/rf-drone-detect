@@ -69,6 +69,23 @@ def _patches(on, min_run):
     return list(patches.values())
 
 
+def _burst_starts(iq, n_frames, n_bins, nfft, k_sigma, mask_wideband):
+    """First frame of every burst that did not begin before the capture (see slot_lock)."""
+    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
+    floor = med / np.log(2)
+    A = _box_mean(P, n_frames, n_bins)
+    thr = max(floor + 0.5 * (A.max() - floor),
+              floor * (1 + k_sigma / np.sqrt(n_frames * n_bins)))
+    starts = []
+    for patch in _patches(A > thr, max(n_frames // 4, 1)):
+        t, c = max(((t, c) for c, a, b in patch for t in range(a, b)), key=lambda tc: A[tc])
+        above = A[:t + 1, c] > floor + 0.5 * (A[t, c] - floor)
+        first = t + 1 - np.argmin(above[::-1]) if not above.all() else 0
+        if first > 0:
+            starts.append(first)
+    return np.array(starts)
+
+
 def slot_lock(iq, n_frames, n_bins, slot_s, fs_hz, nfft=256, k_sigma=5.0,
               mask_wideband=True):
     """How closely the bursts in a capture start on a common grid of slot_s.
@@ -96,19 +113,7 @@ def slot_lock(iq, n_frames, n_bins, slot_s, fs_hz, nfft=256, k_sigma=5.0,
     """
     if slot_s <= 0:
         raise ValueError(f"slot {slot_s:g} s is not positive")
-    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
-    floor = med / np.log(2)
-    A = _box_mean(P, n_frames, n_bins)
-    thr = max(floor + 0.5 * (A.max() - floor),
-              floor * (1 + k_sigma / np.sqrt(n_frames * n_bins)))
-    starts = []
-    for patch in _patches(A > thr, max(n_frames // 4, 1)):
-        t, c = max(((t, c) for c, a, b in patch for t in range(a, b)), key=lambda tc: A[tc])
-        above = A[:t + 1, c] > floor + 0.5 * (A[t, c] - floor)
-        first = t + 1 - np.argmin(above[::-1]) if not above.all() else 0
-        if first > 0:
-            starts.append(first)
-    starts = np.array(starts)
+    starts = _burst_starts(iq, n_frames, n_bins, nfft, k_sigma, mask_wideband)
     if len(starts) < 2:
         return float("nan"), len(starts)
     phase = 2 * np.pi * starts * nfft / fs_hz / slot_s
@@ -120,6 +125,49 @@ def _run_around(above, i):
     first = i - int(np.argmin(above[i::-1])) + 1 if not above[:i + 1].all() else 0
     last = i + int(np.argmin(above[i:])) - 1 if not above[i:].all() else len(above) - 1
     return first, last
+
+
+def _measured_bursts(iq, n_frames, n_bins, nfft, smooth, k_sigma, mask_wideband):
+    """(first, last) frame of every burst wholly inside the capture (see slot_misfit)."""
+    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
+    floor = med / np.log(2)
+    A = _box_mean(P, n_frames, n_bins)
+    thr = max(floor + 0.5 * (A.max() - floor),
+              floor * (1 + k_sigma / np.sqrt(n_frames * n_bins)))
+    kernel = np.ones(smooth) / smooth
+    bursts = []
+    for patch in _patches(A > thr, max(n_frames // 4, 1)):
+        t, _ = max(((t, c) for c, a, b in patch for t in range(a, b)), key=lambda tc: A[tc])
+        lo = min(c for c, _, _ in patch)
+        hi = max(c for c, _, _ in patch) + n_bins
+        excess = P[:, lo:hi].sum(axis=1) - floor * (hi - lo)
+        fine = np.convolve(excess, kernel, mode="same")
+        peak = t + int(fine[t:t + n_frames].argmax())
+        first, last = _run_around(fine > 0.5 * excess[t:t + n_frames].mean(), peak)
+        if last >= first:
+            first, last = _run_around(fine > 0.5 * np.median(fine[first:last + 1]), peak)
+        if first > 0 and last < len(P) - 1:
+            bursts.append((first, last))
+    return bursts
+
+
+def _misfit_pairs(bursts, frame_s, slot_s, max_packet_s, tol_frames):
+    """Burst pairs that no Bluetooth packet timing allows, and pairs in all (slot_misfit)."""
+    merged = []
+    for a, b in sorted(bursts):
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    bursts = merged
+    limits = sorted(max_packet_s.items())
+    bad = 0
+    for (a, b), (a2, _) in pairwise(bursts):
+        length_s = (b - a + 1 - tol_frames) * frame_s
+        gap_s = (a2 - a + tol_frames) * frame_s
+        slots = next((k for k, lim in limits if length_s <= lim), None)
+        bad += slots is None or gap_s < slots * slot_s
+    return bad, max(len(bursts) - 1, 0)
 
 
 def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, smooth=16,
@@ -162,45 +210,80 @@ def slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, max_packet_s=None, s
     max_packet_s maps slots to the longest packet for that many (BT_MAX_PACKET_S by
     default). Returns the share of consecutive pairs that break the rule and the number of
     pairs, nan with no pairs. Bursts of two emitters in one capture make pairs of their
-    own, so a second emitter can raise the share.
+    own, so a second emitter can raise the share (two_networks handles two piconets).
     """
     if max_packet_s is None:
         max_packet_s = BT_MAX_PACKET_S
     if slot_s <= 0 or smooth < 1:
         raise ValueError("need slot_s > 0 and smooth >= 1")
-    frame_s = nfft / fs_hz
-    P, med = _spectrogram_and_floor(iq, nfft, mask_wideband)
-    floor = med / np.log(2)
-    A = _box_mean(P, n_frames, n_bins)
-    thr = max(floor + 0.5 * (A.max() - floor),
-              floor * (1 + k_sigma / np.sqrt(n_frames * n_bins)))
-    kernel = np.ones(smooth) / smooth
-    bursts = []
-    for patch in _patches(A > thr, max(n_frames // 4, 1)):
-        t, _ = max(((t, c) for c, a, b in patch for t in range(a, b)), key=lambda tc: A[tc])
-        lo = min(c for c, _, _ in patch)
-        hi = max(c for c, _, _ in patch) + n_bins
-        excess = P[:, lo:hi].sum(axis=1) - floor * (hi - lo)
-        fine = np.convolve(excess, kernel, mode="same")
-        peak = t + int(fine[t:t + n_frames].argmax())
-        first, last = _run_around(fine > 0.5 * excess[t:t + n_frames].mean(), peak)
-        if last >= first:
-            first, last = _run_around(fine > 0.5 * np.median(fine[first:last + 1]), peak)
-        if first > 0 and last < len(P) - 1:
-            bursts.append((first, last))
-    merged = []
-    for a, b in sorted(bursts):
-        if merged and a <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
-        else:
-            merged.append((a, b))
-    bursts = merged
-    limits = sorted(max_packet_s.items())
-    bad = 0
-    for (a, b), (a2, _) in pairwise(bursts):
-        length_s = (b - a + 1 - tol_frames) * frame_s
-        gap_s = (a2 - a + tol_frames) * frame_s
-        slots = next((k for k, lim in limits if length_s <= lim), None)
-        bad += slots is None or gap_s < slots * slot_s
-    pairs = max(len(bursts) - 1, 0)
+    bursts = _measured_bursts(iq, n_frames, n_bins, nfft, smooth, k_sigma, mask_wideband)
+    bad, pairs = _misfit_pairs(bursts, nfft / fs_hz, slot_s, max_packet_s, tol_frames)
     return (bad / pairs if pairs else float("nan")), pairs
+
+
+def _two_grids(phase):
+    """Best split of the phases into two groups, as (lock, (direction, direction)).
+
+    Each group is a run of neighbours round the circle, two phases or more. The lock is the
+    sum of the two groups' vector lengths over the number of phases, so it is 1 when each
+    group agrees within itself, whatever the angle between the two.
+    """
+    z = np.exp(1j * np.sort(phase % (2 * np.pi)))
+    n, total = len(z), z.sum()
+    c = np.r_[0, np.cumsum(z)]
+    best, directions = 0.0, None
+    for i in range(n):
+        for j in range(i + 2, min(n, i + n - 2) + 1):
+            one = c[j] - c[i]
+            two = total - one
+            lock = (abs(one) + abs(two)) / n
+            if lock > best:
+                best, directions = lock, (one / abs(one), two / abs(two))
+    return best, directions
+
+
+def _even_hops(starts, min_gap, tol_frames):
+    """True if the starts sit on one period of min_gap frames or more, with any missing."""
+    gaps = np.diff(np.sort(starts))
+    if gaps.min() < min_gap:
+        return False
+    steps = np.round(gaps / gaps.min())
+    return bool(np.all(np.abs(gaps - steps * gaps.sum() / steps.sum()) <= tol_frames))
+
+
+def two_networks(iq, n_frames, n_bins, fs_hz, slot_s=625e-6, grid_cut=0.95, misfit_cut=0.5,
+                 min_starts=5, min_pairs=2, hop_tol=8, smooth=16, tol_frames=6, nfft=256,
+                 k_sigma=5.0, mask_wideband=True):
+    """True if the bursts look like two Bluetooth networks, each on a slot clock of its own.
+
+    Two clocks break both slot measurements: half a slot apart their phases cancel in
+    slot_lock, and a packet of one soon after a packet of the other is a pair slot_misfit
+    turns down. Here the burst starts are split into two groups by phase, and three things
+    have to hold. The groups' pooled lock is grid_cut or more. Inside the groups the share
+    of misfit pairs is under misfit_cut, unless there are fewer than min_pairs of them to go
+    by. And the starts are not evenly spaced: a link hops with one period, and one with a
+    dwell of 2.5 slots falls on two grids half a slot apart as neatly as two networks do.
+    Spaced evenly means every gap is a whole number of the shortest, to hop_tol frames, and
+    the shortest is at least 1.25 slots, since two networks half a slot apart also keep all
+    their gaps to a multiple of half a slot.
+
+    Under min_starts starts the answer is False. Four starts of a 2.2 ms dwell split into
+    two pairs at a lock of 0.95 in most captures (NOTES.md, 2027-01-01). The bursts are
+    found and measured as in slot_lock and slot_misfit.
+    """
+    frame_s = nfft / fs_hz
+    starts = _burst_starts(iq, n_frames, n_bins, nfft, k_sigma, mask_wideband)
+    if len(starts) < max(min_starts, 4):
+        return False
+    lock, directions = _two_grids(2 * np.pi * starts * frame_s / slot_s)
+    if lock < grid_cut or _even_hops(starts, 1.25 * slot_s / frame_s, hop_tol):
+        return False
+    groups = [], []
+    for first, last in _measured_bursts(iq, n_frames, n_bins, nfft, smooth, k_sigma,
+                                        mask_wideband):
+        z = np.exp(2j * np.pi * first * frame_s / slot_s)
+        one, two = ((z * d.conjugate()).real for d in directions)
+        groups[int(two > one)].append((first, last))
+    counts = [_misfit_pairs(g, frame_s, slot_s, BT_MAX_PACKET_S, tol_frames) for g in groups]
+    bad, pairs = (sum(c) for c in zip(*counts, strict=True))
+    return pairs < min_pairs or bad / pairs < misfit_cut

@@ -1,5 +1,5 @@
 """Telling a drone control link from Bluetooth, on a capture bank_detect has found."""
-from rfdrone.features import core_fraction, slot_lock, slot_misfit
+from rfdrone.features import core_fraction, slot_lock, slot_misfit, two_networks
 from rfdrone.links import BT_BR
 
 LINK = "link"
@@ -7,7 +7,8 @@ BLUETOOTH = "bluetooth"
 
 
 def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_cut=0.85,
-                     lock_cut=0.7, min_starts=3, misfit_cut=0.5, min_pairs=2):
+                     lock_cut=0.7, min_starts=3, misfit_cut=0.5, min_pairs=2,
+                     grid_cut=0.95):
     """LINK or BLUETOOTH for the emitter in the n_frames x n_bins tile bank_detect picked.
 
     Bluetooth needs both features to say so: a core fraction under core_cut (power spread
@@ -24,6 +25,11 @@ def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_c
     gaps fit some Bluetooth packet type gets nothing from it. With one pair the share is
     0 or 1, so one misread burst would decide. Bluetooth's 95th percentile was 0.34 at
     -15 dB in a 40-capture trial on seed 1 (NOTES.md, 2026-12-13).
+
+    Before the misfit or the slot lock turns a wide emitter into a link, two_networks looks
+    for two Bluetooth networks on separate slot clocks, which fail both. If the starts fall
+    on two grids with a pooled lock of grid_cut or more, and are not evenly spaced as a
+    link's hops are, it is Bluetooth. A grid_cut over 1 leaves this check out.
 
     With fewer than min_starts burst starts the slot lock is left out and core fraction
     decides alone. Two starts give a lock of |cos(half their phase gap)|, which is 0.7 or
@@ -42,9 +48,10 @@ def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_c
     if core_fraction(iq, n_frames, n_bins) >= core_cut:
         return LINK
     misfit, pairs = slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s)
-    if pairs >= min_pairs and misfit >= misfit_cut:
-        return LINK
     lock, starts = slot_lock(iq, n_frames, n_bins, slot_s, fs_hz)
-    if starts < min_starts:
+    fits = pairs < min_pairs or misfit < misfit_cut
+    if fits and (starts < min_starts or lock >= lock_cut):
         return BLUETOOTH
-    return BLUETOOTH if lock >= lock_cut else LINK
+    if two_networks(iq, n_frames, n_bins, fs_hz, slot_s, grid_cut):
+        return BLUETOOTH
+    return LINK

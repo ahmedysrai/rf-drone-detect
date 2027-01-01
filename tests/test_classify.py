@@ -78,3 +78,12 @@ def test_wide_link_hopping_on_the_grid_is_a_link(rng):
 def test_too_few_pairs_leaves_misfit_out(rng):
     x = link(rng, sym_rate_hz=400e3, dev_hz=80e3, dwell_s=1.25e-3)
     assert classify_emitter(x, 39, 2, FS_HZ, min_pairs=99) == BLUETOOTH
+
+
+def test_two_bluetooth_networks_are_bluetooth(rng):
+    # the second network's slots start 312.5 us after the first one's
+    kw = {**BT_KW, "channels_hz": np.arange(-9, 10) * 1e6, "slot_use": 0.25}
+    x = sum(bluetooth_br(FS_HZ, DURATION_S + 1e-3, rng=rng, **kw)[0][s:s + N]
+            for s in (0, 6_250)) + complex_noise(N, 0.1, rng)
+    assert classify_emitter(x, 20, 4, FS_HZ, grid_cut=1.01) == LINK
+    assert classify_emitter(x, 20, 4, FS_HZ) == BLUETOOTH

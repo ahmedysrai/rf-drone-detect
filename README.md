@@ -185,20 +185,38 @@ packets into pieces short enough for a Bluetooth packet. How a burst's
 length is measured was then reworked twice with that row in view, so it
 no longer counts as held out (`NOTES.md` 2026-12-14 to 2026-12-17).
 
-Two Bluetooth networks at once are often called a link. Each keeps its own
-slot clock, so their starts do not share a grid and the slot lock drops,
-as it does for a link. In a trial with two strong ones in every capture,
-their clocks 200 to 312 us apart, 0.59 to 0.90 of captures came back as
-link, against 0.01 or less with one network (`NOTES.md` 2026-12-31).
+Two Bluetooth networks at once used to be called a link most of the time.
+Each keeps its own slot clock, so their starts do not share a grid and the
+slot lock drops, as it does for a link. So before a wide emitter is called
+a link, the burst starts are split into two groups by where they fall in
+the slot. If each group keeps to a grid of its own, its packets fit
+Bluetooth's timing, and the starts are not evenly spaced as a link's hops
+are, the answer is Bluetooth. Share of detected captures called link, two
+networks of equal power with their clocks 312 us apart, 100 captures a
+row, seed 0 (`experiments/two_networks.py`):
+
+| slots used | check | -15 dB | -10 dB | 0 dB | 10 dB |
+|---|---|---|---|---|---|
+| every slot | without | 0.96 | 0.88 | 0.91 | 0.93 |
+| every slot | with | 0.59 | 0.23 | 0.24 | 0.19 |
+| 60 % | without | 0.81 | 0.80 | 0.72 | 0.83 |
+| 60 % | with | 0.69 | 0.52 | 0.35 | 0.47 |
+
+It needs five burst starts, which quieter networks often do not give it in
+10 ms. Four links as wide as Bluetooth, alone in the capture, lose 0.04 or
+less to the check at -15 dB and 0.01 or less above.
 Bluetooth Low Energy hops in the band too, on 40 channels 2 MHz apart and
 without the 625 us slots. It is not simulated, and nothing here is meant
 to tell it from a drone link.
 
 A link as wide as Bluetooth whose packets and gaps happen to fit a
 Bluetooth packet type, 0.3 ms every slot for instance, would still be
-called Bluetooth. The other misreads are at -15 dB, where only one
-measurement has a say (two starts with a 4 or 5 ms dwell, or a dwell on
-the slot grid) and the core fraction spreads across the cut. Noise-only
+called Bluetooth. So is a wide link that hops slowly: at 500 kbaud with a
+4 ms dwell only two or three packets start in a capture, too few for the
+slot measurements, and it came back as a link in 0.14 to 0.34 of captures.
+The other misreads in the table are at -15 dB, where only one measurement
+has a say (two starts with a 4 or 5 ms dwell, or a dwell on the slot grid)
+and the core fraction spreads across the cut. Noise-only
 false detections, 5 in 100, are classified either way; the classifier has
 no "nothing" answer of its own.
 
@@ -375,12 +393,13 @@ included; the detection rates above come from the same simulator.
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 189 tests, about 45 s
+pytest                                    # 196 tests, about 45 s
 python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
 python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py --jobs 4  # fixed tile against the bank, about 7 min on 4 cores
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
+python experiments/two_networks.py --jobs 4  # two Bluetooth networks at once, about 5 min on 4 cores
 python experiments/bearing_error.py       # bearing error table, about 10 min
 python experiments/two_emitters.py --jobs 4  # two emitters at once, about 5 min on 4 cores
 python experiments/labelled_bearings.py --jobs 4  # bearings with labels, about 9 min on 4 cores
@@ -407,8 +426,9 @@ src/rfdrone/noise.py     receiver noise
 src/rfdrone/spectro.py   spectrogram and complex STFT
 src/rfdrone/detect.py    energy and tile detectors, tile bank, Wi-Fi mask, width, length,
                          quiet level, side and band edge checks
-src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter
-src/rfdrone/classify.py  link or Bluetooth from those three
+src/rfdrone/features.py  core fraction, slot lock and slot misfit of a detected emitter,
+                         and the check for two Bluetooth networks
+src/rfdrone/classify.py  link or Bluetooth from those
 src/rfdrone/array.py     uniform linear array snapshots, strong STFT cells, the
                          phase interferometer, source count, MUSIC and one capture
                          per emitter with the others nulled
@@ -417,6 +437,7 @@ src/rfdrone/scan.py      command that looks for a link in a capture file
 experiments/             detection_curves.py prints the detection tables;
                          tile_bank.py the fixed tile against the bank;
                          link_features.py and classify_links.py the classifier's;
+                         two_networks.py the one with two Bluetooth networks;
                          bearing_error.py the bearing table;
                          two_emitters.py the one with a second emitter;
                          labelled_bearings.py the one with labels;

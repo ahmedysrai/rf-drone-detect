@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from rfdrone.features import core_fraction, slot_lock, slot_misfit
+from rfdrone.features import core_fraction, slot_lock, slot_misfit, two_networks
 from rfdrone.links import BT_BR, BT_CHANNELS_HZ, bluetooth_br, fhss_control
 from rfdrone.noise import complex_noise
 
@@ -264,3 +264,47 @@ def test_misfit_rejects_bad_arguments(rng):
     x = complex_noise(N, 1.0, rng)
     with pytest.raises(ValueError):
         slot_misfit(x, 39, 2, FS_HZ, smooth=0)
+
+
+# two networks with clocks half a slot apart: each packet of the second starts 312.5 us after
+# one of the first, too soon for a single network
+NET_A = [5_000, 42_500, 92_500, 155_000]
+NET_B = [s + 6_250 for s in NET_A]
+
+
+def test_two_slot_clocks_are_two_networks(rng):
+    x = hopping_bursts(sorted(NET_A + NET_B), 4_000, HOPS) + complex_noise(N, 1e-2, rng)
+    assert slot_lock(x, 10, 2, SLOT_S, FS_HZ)[0] < 0.3
+    assert two_networks(x, 10, 2, FS_HZ)
+
+
+def test_starts_off_any_grid_are_not_two_networks(rng):
+    # phases a fifth of a slot apart all round the circle, at uneven gaps
+    starts = [5_000, 32_500, 72_500, 100_000, 140_000]
+    x = hopping_bursts(starts, 6_000, HOPS) + complex_noise(N, 1e-2, rng)
+    assert not two_networks(x, 20, 2, FS_HZ)
+    assert two_networks(x, 20, 2, FS_HZ, grid_cut=0.5)
+
+
+@pytest.mark.parametrize("missing", [None, 2])
+def test_even_hops_of_two_and_a_half_slots_are_one_link(rng, missing):
+    # every other hop falls on the same grid, so only the even spacing says it is a link
+    starts = [s for i, s in enumerate(range(5_000, N - 10_000, 31_250)) if i != missing]
+    x = hopping_bursts(starts, 6_000, HOPS) + complex_noise(N, 1e-2, rng)
+    assert len(starts) >= 5
+    assert not two_networks(x, 20, 2, FS_HZ)
+    assert two_networks(x, 20, 2, FS_HZ, hop_tol=-1)
+
+
+def test_packets_too_long_for_their_own_grid_are_not_two_networks(rng):
+    # 0.5 ms packets, longer than one slot allows, two slots apart inside each group
+    starts = [5_000, 30_000, 55_000, 86_250, 111_250, 136_250]
+    x = hopping_bursts(starts, 10_000, HOPS) + complex_noise(N, 1e-2, rng)
+    assert not two_networks(x, 39, 2, FS_HZ)
+    assert two_networks(x, 39, 2, FS_HZ, misfit_cut=1.01)
+
+
+def test_four_starts_are_too_few_for_two_networks(rng):
+    x = hopping_bursts(sorted(NET_A[:2] + NET_B[:2]), 6_000, HOPS) + complex_noise(N, 1e-2, rng)
+    assert not two_networks(x, 20, 2, FS_HZ)
+    assert two_networks(x, 20, 2, FS_HZ, min_starts=4)
