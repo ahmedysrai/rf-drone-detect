@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from rfdrone.classify import BLUETOOTH, LINK, classify_emitter
-from rfdrone.features import slot_lock
+from rfdrone.features import slot_lock, two_networks
 from rfdrone.links import BT_BR, BT_CHANNELS_HZ, bluetooth_br, fhss_control
 from rfdrone.noise import complex_noise
 
@@ -87,3 +87,21 @@ def test_two_bluetooth_networks_are_bluetooth(rng):
             for s in (0, 6_250)) + complex_noise(N, 0.1, rng)
     assert classify_emitter(x, 20, 4, FS_HZ, grid_cut=1.01) == LINK
     assert classify_emitter(x, 20, 4, FS_HZ) == BLUETOOTH
+
+
+def test_starts_from_a_longer_context_settle_a_slow_wide_link(rng):
+    kw = {**LINK_KW, "sym_rate_hz": 500e3, "dev_hz": 100e3, "dwell_s": 4e-3, "packet_s": 1e-3}
+    x = fhss_control(FS_HZ, 3 * DURATION_S, rng=rng, **kw)[0] + complex_noise(3 * N, 0.1, rng)
+    assert classify_emitter(x[N:2 * N], 78, 2, FS_HZ) == BLUETOOTH
+    assert classify_emitter(x[N:2 * N], 78, 2, FS_HZ, context=x) == LINK
+
+
+def test_two_networks_in_the_capture_count_when_the_context_hides_them(rng):
+    # four clocks a quarter of a slot apart in the context, two of them in the capture
+    kw = {**BT_KW, "channels_hz": np.arange(-9, 10) * 1e6, "slot_use": 0.25}
+    x, y = (sum(bluetooth_br(FS_HZ, DURATION_S + 1e-3, rng=rng, **kw)[0][s:s + N]
+                for s in shifts) + complex_noise(N, 0.1, rng)
+            for shifts in ((0, 6_250), (3_125, 9_375)))
+    context = np.concatenate([x, y])
+    assert not two_networks(context, 20, 4, FS_HZ)
+    assert classify_emitter(x, 20, 4, FS_HZ, context=context) == BLUETOOTH

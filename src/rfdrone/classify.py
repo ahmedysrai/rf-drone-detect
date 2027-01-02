@@ -8,7 +8,7 @@ BLUETOOTH = "bluetooth"
 
 def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_cut=0.85,
                      lock_cut=0.7, min_starts=3, misfit_cut=0.5, min_pairs=2,
-                     grid_cut=0.95):
+                     grid_cut=0.95, context=None):
     """LINK or BLUETOOTH for the emitter in the n_frames x n_bins tile bank_detect picked.
 
     Bluetooth needs both features to say so: a core fraction under core_cut (power spread
@@ -31,6 +31,11 @@ def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_c
     on two grids with a pooled lock of grid_cut or more, and are not evenly spaced as a
     link's hops are, it is Bluetooth. A grid_cut over 1 leaves this check out.
 
+    context is a longer stretch of the recording with iq in it. With it the slot lock and
+    the misfit are measured there, over more burst starts than iq holds, and two_networks
+    looks at both, as five weak starts agree more often than fifteen. The core fraction
+    still comes from iq, so it belongs to the emitter bank_detect found.
+
     With fewer than min_starts burst starts the slot lock is left out and core fraction
     decides alone. Two starts give a lock of |cos(half their phase gap)|, which is 0.7 or
     more for half of all pairs of random starts, so two say little; with three random
@@ -47,11 +52,12 @@ def classify_emitter(iq, n_frames, n_bins, fs_hz, slot_s=BT_BR["slot_s"], core_c
         raise ValueError(f"lock_cut {lock_cut:g} is outside (0, 1]")
     if core_fraction(iq, n_frames, n_bins) >= core_cut:
         return LINK
-    misfit, pairs = slot_misfit(iq, n_frames, n_bins, fs_hz, slot_s)
-    lock, starts = slot_lock(iq, n_frames, n_bins, slot_s, fs_hz)
+    stretches = [iq] if context is None else [context, iq]
+    misfit, pairs = slot_misfit(stretches[0], n_frames, n_bins, fs_hz, slot_s)
+    lock, starts = slot_lock(stretches[0], n_frames, n_bins, slot_s, fs_hz)
     fits = pairs < min_pairs or misfit < misfit_cut
     if fits and (starts < min_starts or lock >= lock_cut):
         return BLUETOOTH
-    if two_networks(iq, n_frames, n_bins, fs_hz, slot_s, grid_cut):
+    if any(two_networks(x, n_frames, n_bins, fs_hz, slot_s, grid_cut) for x in stretches):
         return BLUETOOTH
     return LINK

@@ -10,9 +10,11 @@ Bluetooth. Blocks where nothing passed the checks print nothing.
 
 The file is read twice. The first pass measures the noise level across the band, and the
 second divides it out, because the detector expects level noise and a receiver's filter rolls
-off inside the 20 MHz.
+off inside the 20 MHz. Whether an emitter keeps Bluetooth's timing is judged over its block and
+the ones before and after it, since 10 ms can hold as few as two packets.
 """
 import argparse
+from itertools import chain
 from pathlib import Path
 
 import numpy as np
@@ -98,7 +100,7 @@ def flatten(iq, shape):
     return out[2 * MARGIN:]
 
 
-def scan_block(iq):
+def scan_block(iq, context=None):
     """(start_s, freq_hz, label) of the strongest hopping emitter in one block, or None.
 
     The mean is taken off first. A direct conversion receiver leaves a spike at its centre
@@ -106,7 +108,8 @@ def scan_block(iq):
     but as the strongest tile it would take a link elsewhere in the block with it. A block
     where a whole 256-sample frame is zero gives None: samples were dropped there, and the
     gap would pull the noise floor down. The Wi-Fi mask and the thresholds take the noise to be
-    level across the band, so a block from a receiver goes through flatten first.
+    level across the band, so a block from a receiver goes through flatten first. context is a
+    longer stretch with the block in it, for classify_emitter.
     """
     if has_dropout(iq):
         return None
@@ -115,7 +118,24 @@ def scan_block(iq):
     if tile is None:
         return None
     start_s, freq_hz = tile_position(iq, *tile, FS_HZ, mask_wideband=True)
-    return start_s, freq_hz, classify_emitter(iq, *tile, FS_HZ)
+    if context is not None:
+        context = context - context.mean()
+    return start_s, freq_hz, classify_emitter(iq, *tile, FS_HZ, context=context)
+
+
+def scan_blocks(blocks, shape):
+    """(searched, scan_block's answer) for each of read_blocks' blocks, in order.
+
+    Each block is filtered level with shape (noise_shape) and gets its two neighbours as
+    context, or the one it has at the ends of the file and beside a block with samples
+    missing. Such a block is not searched itself.
+    """
+    flat = (None if has_dropout(iq) else flatten(iq, shape) for iq in blocks)
+    before, block = None, next(flat, None)
+    for after in chain(flat, [None]):
+        near = [x for x in (before, block, after) if x is not None]
+        yield block is not None, None if block is None else scan_block(block, np.concatenate(near))
+        before, block = block, after
 
 
 def main(argv=None):
@@ -140,12 +160,9 @@ def main(argv=None):
     shape = noise_shape(read_blocks(args.file, fmt, step=-(-n_blocks // SHAPE_BLOCKS)))
 
     n, skipped, labels = 0, 0, []
-    for i, iq in enumerate(read_blocks(args.file, fmt)):
+    for i, (searched, found) in enumerate(scan_blocks(read_blocks(args.file, fmt), shape)):
         n += 1
-        if shape is None or has_dropout(iq):
-            skipped += 1
-            continue
-        found = scan_block(flatten(iq, shape))
+        skipped += not searched
         if found:
             start_s, freq_hz, label = found
             labels.append(label)

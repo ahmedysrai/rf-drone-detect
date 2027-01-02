@@ -96,6 +96,33 @@ def test_scan_says_which_blocks_it_did_not_search(tmp_path, capsys, rng):
     assert skipped.startswith("1 of them not searched")
 
 
+def _slow_wide_link(rng, n_blocks):
+    """A link as wide as Bluetooth that starts two or three packets in a block."""
+    iq, _ = fhss_control(scan.FS_HZ, n_blocks * 10e-3, np.arange(-8, 9) * 1e6, dwell_s=4e-3,
+                         packet_s=1e-3, sym_rate_hz=500e3, dev_hz=100e3, rng=rng)
+    return iq + complex_noise(n_blocks * N, 1.0, rng)
+
+
+def test_scan_labels_a_slow_wide_link_from_the_blocks_around(tmp_path, capsys, rng):
+    iq = _slow_wide_link(rng, 8)
+    alone = [scan.scan_block(iq[i * N:(i + 1) * N])[2] for i in range(8)]
+    assert alone.count(BLUETOOTH) >= 4
+    path = tmp_path / "capture.cs8"
+    _write(path, iq, np.int8, 12)
+    scan.main([str(path)])
+    assert "8 link" in capsys.readouterr().out.splitlines()[-1]
+
+
+def test_scan_blocks_takes_no_context_from_a_block_with_a_dropout(monkeypatch):
+    sizes = []
+    monkeypatch.setattr(scan, "scan_block", lambda iq, context: sizes.append(len(context) // N))
+    blocks = [np.ones(N + 2 * scan.MARGIN, dtype=complex) for _ in range(6)]
+    blocks[3][5000:9000] = 0
+    searched = [s for s, _ in scan.scan_blocks(blocks, np.ones(256))]
+    assert searched == [True, True, True, False, True, True]
+    assert sizes == [2, 3, 2, 2, 2]
+
+
 def test_stored_thresholds_hold_the_false_alarm_rate(rng):
     # the mask flags nothing in noise alone, so the plain statistics do
     hits = [(tile_bank_statistic(complex_noise(N, 1.0, rng)) > scan.THRESHOLDS_DB).any()
