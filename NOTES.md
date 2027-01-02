@@ -2243,3 +2243,69 @@ was 0.200. Nothing else moved. So the check costs the plain link 2 blocks in
 200 that close to the floor. I have not looked at those blocks; the likely
 way is a core fraction pulled under 0.85 by noise, with noise starts that
 happen to pair up.
+
+## 2027-01-02
+
+The 500 kbaud link with a 4 ms dwell, called Bluetooth most of the time on
+01-01: the classifier sees two or three starts in 10 ms, and a recording
+has more. Trial on seed 1, 25 captures a row at -15 and 0 dB: emitter found
+in 10 ms as before, slot lock, misfit and the two network check measured
+over 10, 30 or 50 ms around it. The 4 ms dwell was labelled link in 0.24
+and 0.32 of captures with 10 ms and in all of them with 30 or 50. So 30,
+one block either side.
+
+Two Bluetooth networks (every slot, 312 us apart) got better at 0 dB, 0.24
+to 0.08 called link, and worse at -15 dB, 0.68 to 0.88. Over 30 ms there are
+about 22 starts there, and with that many noisy ones the pooled lock rarely
+gets to 0.95. Running the check on the 10 ms block too, and taking either
+yes, gave 0.58 at -15 dB where 30 ms alone gave 0.78 and 10 ms alone 0.66
+(seed 2, 60 captures). It costs the link with the 2.5 slot dwell 0.05
+there, 0.98 to 0.93. Kept it: I expect two networks in range far more often
+than that one dwell.
+
+`experiments/two_networks.py`, seed 0, now cuts its 10 ms from the middle of
+30, so the captures are new ones. Share called a link, over 10 ms and over 30:
+
+    on the air                         -15 dB     -10 dB       0 dB      10 dB
+    one network, every slot         0.17 0.13  0.00 0.00  0.01 0.01  0.00 0.00
+    one network, 60 % of slots      0.18 0.12  0.00 0.00  0.02 0.02  0.00 0.00
+    two, every slot, 0 us apart     0.16 0.14  0.01 0.00  0.02 0.01  0.01 0.01
+    two, every slot, 100 us apart   0.11 0.09  0.07 0.02  0.11 0.04  0.04 0.01
+    two, every slot, 200 us apart   0.51 0.58  0.25 0.10  0.26 0.05  0.13 0.03
+    two, every slot, 312 us apart   0.61 0.60  0.23 0.10  0.28 0.08  0.26 0.08
+    two, 60 %, 0 us apart           0.16 0.18  0.03 0.02  0.02 0.02  0.00 0.00
+    two, 60 %, 100 us apart         0.20 0.15  0.12 0.04  0.07 0.02  0.10 0.00
+    two, 60 %, 200 us apart         0.63 0.60  0.35 0.07  0.35 0.01  0.34 0.00
+    two, 60 %, 312 us apart         0.57 0.63  0.39 0.16  0.40 0.05  0.46 0.04
+    500 kbaud, 2 ms dwell           1.00 1.00  1.00 1.00  1.00 1.00  1.00 1.00
+    400 kbaud, 1.25 ms dwell        0.99 0.99  1.00 1.00  1.00 1.00  1.00 1.00
+    500 kbaud, 1.5625 ms dwell      0.95 0.94  1.00 0.95  1.00 1.00  1.00 1.00
+    500 kbaud, 1 ms dwell           1.00 1.00  1.00 1.00  1.00 1.00  1.00 1.00
+    500 kbaud, 4 ms dwell           0.34 1.00  0.22 1.00  0.23 1.00  0.20 1.00
+    500 kbaud, 8 ms dwell           0.10 0.92  0.00 0.95  0.00 0.99  0.00 0.99
+    500 kbaud, 16 ms dwell          0.10 0.12  0.06 0.06  0.00 0.00  0.01 0.01
+    500 kbaud, 2 ms + Bluetooth     0.97 0.99  0.98 1.00  1.00 0.99  0.97 0.99
+    250 kbaud, 2 ms + Bluetooth     1.00 1.00  0.99 1.00  0.99 1.00  1.00 1.00
+
+The 8 ms dwell was not in the trial and comes out at 0.92 or more. With
+16 ms there are about two starts in 30 ms, and the core fraction decides
+alone again. The bank finds that link in only 68 of 100 captures, as some
+10 ms stretches hold no packet.
+
+`receiver_filter.py` at seed 0 goes through the same scan code. The false
+alarm rows repeat, as the detector has not changed, and the link rows gain
+more than I expected from a 250 kbaud link:
+
+    order  link_db  wifi_db   levelled before   now
+     none      -20        -             0.880   0.955
+     none      -15        0             0.935   0.995
+        3      -20        -             0.955   1.000
+        3      -15        0             0.970   1.000
+        8      -20        -             0.930   0.995
+        8      -15        0             0.935   0.995
+       20      -20        -             0.945   0.985
+       20      -15        0             0.910   1.000
+
+So most of what was missing there was found and then labelled Bluetooth.
+Noise can pull the core fraction of a weak link under 0.85, and the slot
+lock over 30 ms then puts it right.

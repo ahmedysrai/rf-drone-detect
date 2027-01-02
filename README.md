@@ -197,25 +197,41 @@ row, seed 0 (`experiments/two_networks.py`):
 
 | slots used | check | -15 dB | -10 dB | 0 dB | 10 dB |
 |---|---|---|---|---|---|
-| every slot | without | 0.96 | 0.88 | 0.91 | 0.93 |
-| every slot | with | 0.59 | 0.23 | 0.24 | 0.19 |
-| 60 % | without | 0.81 | 0.80 | 0.72 | 0.83 |
-| 60 % | with | 0.69 | 0.52 | 0.35 | 0.47 |
+| every slot | without | 0.92 | 0.96 | 0.93 | 0.89 |
+| every slot | over 10 ms | 0.61 | 0.23 | 0.28 | 0.26 |
+| every slot | over 30 ms | 0.60 | 0.10 | 0.08 | 0.08 |
+| 60 % | without | 0.77 | 0.68 | 0.69 | 0.83 |
+| 60 % | over 10 ms | 0.57 | 0.39 | 0.40 | 0.46 |
+| 60 % | over 30 ms | 0.63 | 0.16 | 0.05 | 0.04 |
 
 It needs five burst starts, which quieter networks often do not give it in
-10 ms. Four links as wide as Bluetooth, alone in the capture, lose 0.04 or
-less to the check at -15 dB and 0.01 or less above. The 250 kbaud link
-loses 0.01 at -20 dB, near the detector's floor.
+10 ms. The 30 ms rows are what the scan command does: it still looks for
+an emitter in 10 ms, but measures the burst timing over the blocks before
+and after as well. Of five links as wide as Bluetooth with dwells of 1 to
+4 ms, alone in the capture, only the one that hops every 2.5 slots loses
+anything to the check: 0.06 or less at -15 and -10 dB. The 250 kbaud link
+loses 0.01 over 10 ms at -20 dB, near the detector's floor.
 Bluetooth Low Energy hops in the band too, on 40 channels 2 MHz apart and
 without the 625 us slots. It is not simulated, and nothing here is meant
 to tell it from a drone link.
 
 A link as wide as Bluetooth whose packets and gaps happen to fit a
 Bluetooth packet type, 0.3 ms every slot for instance, would still be
-called Bluetooth. So is a wide link that hops slowly: at 500 kbaud with a
-4 ms dwell only two or three packets start in a capture, too few for the
-slot measurements, and it came back as a link in 0.14 to 0.34 of captures.
-The other misreads in the table are at -15 dB, where only one measurement
+called Bluetooth. So is a wide link that hops slowly, if all there is to go
+by is 10 ms. Share of captures with a 500 kbaud link that came back as a
+link, 100 captures a row, lowest and highest of -15, -10, 0 and 10 dB:
+
+| dwell | over 10 ms | over 30 ms |
+|---|---|---|
+| 2 ms | 1.00 | 1.00 |
+| 4 ms | 0.20 to 0.34 | 1.00 |
+| 8 ms | 0.00 to 0.10 | 0.92 to 0.99 |
+| 16 ms | 0.00 to 0.10 | 0.00 to 0.12 |
+
+With a 4 ms dwell two or three packets start in 10 ms, too few for the
+slot measurements, and with 16 ms there are too few even in 30.
+
+The other misreads in the classifier table are at -15 dB, where only one measurement
 has a say (two starts with a 4 or 5 ms dwell, or a dwell on the slot grid)
 and the core fraction spreads across the cut. Noise-only
 false detections, 5 in 100, are classified either way; the classifier has
@@ -363,8 +379,10 @@ Bluetooth. The file has to be 20 MS/s interleaved I and Q, as float32
 (`.cf32`), int16 (`.cs16`) or int8 (`.cs8`, what `hackrf_transfer`
 writes). It gives one answer per block, for the strongest emitter, and
 noise alone sets off about 1 block in 100, so a link shows as lines block
-after block and a single line means little. Blocks with samples missing
-are not searched, and the last line says how many there were.
+after block and a single line means little. Link or Bluetooth is decided on
+the timing of the block and its two neighbours together. Blocks with
+samples missing are not searched, and the last line says how many there
+were.
 
 A receiver's filter rolls off inside the 20 MHz, and the detector was
 built on level noise: behind such a filter the Wi-Fi mask takes the slope
@@ -376,11 +394,11 @@ blocks labelled link, seed 0:
 
 | filter | link | Wi-Fi | noise as received | noise levelled |
 |---|---|---|---|---|
-| none | -20 dB | none | 0.895 | 0.880 |
-| 3rd order | -20 dB | none | 0.195 | 0.955 |
-| 8th order | -20 dB | none | 0.090 | 0.930 |
+| none | -20 dB | none | 0.955 | 0.955 |
+| 3rd order | -20 dB | none | 0.320 | 1.000 |
+| 8th order | -20 dB | none | 0.105 | 0.995 |
 | 8th order | 0 dB | none | 0.590 | 1.000 |
-| 8th order | -15 dB | 0 dB | 0.505 | 0.935 |
+| 8th order | -15 dB | 0 dB | 0.625 | 0.995 |
 
 With no link, noise and 0 dB Wi-Fi set off 0.045 of the blocks or fewer
 once levelled, the most with Wi-Fi and no filter, where it was 0.005
@@ -394,17 +412,17 @@ included; the detection rates above come from the same simulator.
 
 ```sh
 pip install -e .[dev]
-pytest                                    # 196 tests, about 45 s
+pytest                                    # 200 tests, about 45 s
 python experiments/detection_curves.py --jobs 4  # all centred tables, about 20 min on 4 cores
 python experiments/detection_curves.py --jobs 4 --wifi-fc-mhz 15 --wifi-db -10 -6 0
 python experiments/tile_bank.py --jobs 4  # fixed tile against the bank, about 7 min on 4 cores
 python experiments/link_features.py       # spread of the classifier's measurements
 python experiments/classify_links.py      # classifier table, about 17 min
-python experiments/two_networks.py --jobs 4  # two Bluetooth networks at once, about 5 min on 4 cores
+python experiments/two_networks.py --jobs 4  # two Bluetooth networks, slow links, about 16 min on 4 cores
 python experiments/bearing_error.py       # bearing error table, about 10 min
 python experiments/two_emitters.py --jobs 4  # two emitters at once, about 5 min on 4 cores
 python experiments/labelled_bearings.py --jobs 4  # bearings with labels, about 9 min on 4 cores
-python experiments/receiver_filter.py --jobs 4  # links behind a receiver's filter, about 5 min on 4 cores
+python experiments/receiver_filter.py --jobs 4  # links behind a receiver's filter, about 9 min on 4 cores
 ```
 
 To redraw the figures, install the plot extra and add `--plot`:

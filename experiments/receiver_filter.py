@@ -8,8 +8,8 @@ before the filter. Level noise 40 dB under the noise in front of the filter is a
 for the stages behind it. SNRs are power over noise power in the whole 20 MHz before the
 filter. The link and Wi-Fi are those of detection_curves.py.
 
-"as is" hands each block to scan.scan_block unchanged, and "levelled" does what
-python -m rfdrone.scan does: scan.noise_shape over the recording, then scan.flatten. For rows
+"levelled" does what python -m rfdrone.scan does: scan.noise_shape over the recording, then
+scan.scan_blocks. "as is" gives scan.scan_blocks a level noise shape instead. For rows
 with a link the figure is the share of blocks labelled link, otherwise the share with any
 detection, so a false alarm rate.
 
@@ -55,9 +55,8 @@ def run_recording(job, seed, cutoff_hz):
     blocks = [iq[i * scan.BLOCK:(i + 1) * scan.BLOCK + 2 * scan.MARGIN] for i in range(N_BLOCKS)]
     shape = scan.noise_shape(blocks)
     hits = np.zeros(2)
-    for block in blocks:
-        for k, x in enumerate((block[scan.MARGIN:-scan.MARGIN], scan.flatten(block, shape))):
-            found = scan.scan_block(x)
+    for k, noise in enumerate((np.ones(len(shape)), shape)):
+        for _, found in scan.scan_blocks(blocks, noise):
             hits[k] += found is not None and (link_db is None or found[2] == classify.LINK)
     return hits / N_BLOCKS
 

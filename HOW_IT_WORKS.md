@@ -129,6 +129,13 @@ for that: a link that hops every 2.5 slots, whose starts fall on two grids
 half a slot apart. Its hops are evenly spaced and the packets of two
 networks are not, so evenly spaced starts stay a link.
 
+Ten milliseconds can hold as few as two packets, and two starts say almost
+nothing about a grid. `rfdrone.scan` therefore gives the classifier 30 ms,
+the block and its neighbours, for the two slot measurements. The core
+fraction still comes from the block alone. The check for two networks runs
+on both stretches and either can say Bluetooth: near the floor 15 noisy
+starts seldom reach a lock of 0.95, and five do more often.
+
 The cuts are fixed, read off tables of the features on links with
 different symbol rates, dwells and packet lengths, and tested on variants
 that had no part in setting them.
@@ -279,11 +286,11 @@ Install with `pip install -e .[dev,plot]` first.
 | other packet lengths | `python experiments/tile_bank.py --jobs 4` | 7 min |
 | spread of core fraction and slot lock | `python experiments/link_features.py` | 13 min |
 | link or Bluetooth | `python experiments/classify_links.py` | 17 min |
-| two Bluetooth networks | `python experiments/two_networks.py --jobs 4` | 5 min |
+| two Bluetooth networks | `python experiments/two_networks.py --jobs 4` | 16 min |
 | bearing table and its figure | `python experiments/bearing_error.py --plot figures/bearing_error_vs_snr.png` | 10 min |
 | two emitters, source count | `python experiments/two_emitters.py --jobs 4` | 5 min |
 | bearings with labels | `python experiments/labelled_bearings.py --jobs 4` | 9 min |
-| links behind a receiver's filter | `python experiments/receiver_filter.py --jobs 4` | 5 min |
+| links behind a receiver's filter | `python experiments/receiver_filter.py --jobs 4` | 9 min |
 
 The 5 and 10 MHz off-centre runs are the second command with another
 `--wifi-fc-mhz`. The trial runs that set thresholds and cuts used other
@@ -319,20 +326,30 @@ seeds and are written up in `NOTES.md` under their dates.
 * A link as wide as Bluetooth, on its slot grid and with packets that fit
   its slots would be called Bluetooth.
 * Two Bluetooth networks with clocks 200 to 312 us apart are still called
-  a link in 0.10 to 0.24 of captures from -10 dB up when they use every
-  slot, and in 0.29 to 0.52 at 60 % of slots, where there are often fewer
-  than the five starts the check needs. At -15 dB it is 0.52 to 0.69.
-  Three networks have not been tried. Bluetooth Low Energy, which has no
-  625 us slots, is not simulated at all. In a place with several Bluetooth
-  devices, a "link" label needs a second look.
+  a link in 0.13 to 0.28 of 10 ms captures from -10 dB up when they use
+  every slot, and in 0.34 to 0.46 at 60 % of slots, where there are often
+  fewer than the five starts the check needs. With the timing measured
+  over 30 ms, as `rfdrone.scan` does, both are 0.16 or less. At -15 dB it
+  is 0.51 to 0.63 either way. Three networks have not been tried.
+  Bluetooth Low Energy, which has no 625 us slots, is not simulated at
+  all. In a place with several Bluetooth devices, a "link" label needs a
+  second look.
 * A link as wide as Bluetooth that hops every 4 ms starts two or three
-  packets in a capture, and is called Bluetooth in 0.66 to 0.86 of them.
+  packets in 10 ms, and is called Bluetooth in 0.66 to 0.80 of captures.
+  `rfdrone.scan` measures the timing over 30 ms, which is enough for 4 and
+  8 ms dwells but not for 16 ms: that one is called Bluetooth in 0.88 or
+  more of captures. `label_emitters` still has only its 10 ms capture.
+* In a scan the burst timing comes from the strongest bursts of the block
+  and its neighbours. If a stronger emitter is on the air only in a
+  neighbouring block, its timing is what the block's own emitter is judged
+  on. That case has not been run.
 * The simulated link hops to an exact period, and the check for even
   spacing allows 8 frames (0.1 ms). A 2.5 slot dwell with more jitter than
   that could pass for two networks. Jitter has not been tried.
-* A 10 ms capture holds five dwells and about four Bluetooth packets. The
-  slot measurements rest on that few starts, so longer captures should
-  help the classifier more than another feature would.
+* A 10 ms capture holds five dwells and about four Bluetooth packets, so
+  the slot measurements rest on few starts. The scan uses 30.
+  More than that has only had a small trial, at 50 ms (`NOTES.md`
+  2027-01-02).
 
 ## Sources
 
